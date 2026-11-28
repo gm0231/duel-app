@@ -8218,6 +8218,22 @@ function chainbarCueUpdate() {
   const more = cb.scrollWidth > cb.clientWidth + 1 && (cb.scrollLeft + cb.clientWidth < cb.scrollWidth - 1);
   cb.classList.toggle('canscroll', !!more);
 }
+// BU-134: the dock candidate's effect text scrolls inside a
+// 97px frame, but a cut-off tail reads as the end of the text
+// (run 28: 《真源の帝王》② ends mid-sentence at a comma, no
+// fade, no cue). While the region can scroll, its bottom edge
+// fades — the hand/chainbar BU-78 pattern, vertical; once
+// scrolled to the bottom the fade lifts. jsdom reports 0
+// heights — the cue simply stays off there. Wired fresh on
+// every dock draw (draw() rebuilds the dock's innerHTML, so the
+// listeners die with the old nodes, like the click handlers).
+function dockFxlineCueUpdate() {
+  document.querySelectorAll('#dock .cand .fxline').forEach((fx) => {
+    const can = fx.scrollHeight > fx.clientHeight + 1;
+    fx.classList.toggle('canscroll', can);
+    fx.classList.toggle('scrolled-end', can && fx.scrollTop + fx.clientHeight >= fx.scrollHeight - 1);
+  });
+}
 function chainbarScrollUpdate(state, savedScroll) {
   const cb = $('chainbar'); if (!cb) return;
   if (!cb.dataset.cueWired) {
@@ -10181,6 +10197,14 @@ function uiChain(prompt, state) {
       const on = document.getElementById('app').classList.toggle('dockpeek');
       pk.textContent = on ? 'ドックに戻る' : '盤面を見る';
     });
+    // BU-134: the candidate effect region's scroll cue — wire
+    // each fxline's scroll listener and set its initial state
+    // (a long effect shows the bottom fade until scrolled to
+    // the end; a short one never overflows, so no cue).
+    $('dock').querySelectorAll('.cand .fxline').forEach((fx) => {
+      fx.addEventListener('scroll', () => dockFxlineCueUpdate(), { passive: true });
+    });
+    dockFxlineCueUpdate();
     // fix-oldbu-1116 (BU-39): the dock is open now — re-render
     // so the hand dims the non-candidates (humanAnswerer's
     // render ran before this prompt existed, and the tray-stage

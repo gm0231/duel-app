@@ -930,6 +930,15 @@
      size however long the effect runs. 詳細 still opens the
      modal for the whole card. */
   .cand .fxline{font-size:12.5px;line-height:1.55;color:var(--gold);margin-top:3px;max-height:97px;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:2px;}
+  /* BU-134: the fxline scrolls inside 97px, but a cut-off tail
+     reads as the end of the text — nothing said there was more
+     (run 28: 《真源の帝王》② ends mid-sentence at a comma).
+     While the region can scroll, its bottom edge fades (the
+     hand/chainbar BU-78 pattern, vertical); once scrolled to
+     the bottom the fade lifts. Short texts never overflow, so
+     the cue never shows for them. */
+  .cand .fxline.canscroll{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 22px),transparent 100%);mask-image:linear-gradient(180deg,#000 calc(100% - 22px),transparent 100%);}
+  .cand .fxline.canscroll.scrolled-end{-webkit-mask-image:none;mask-image:none;}
   /* BU-28 (selection-clarity round): when a candidate's effect
      line is truncated, the guide to the full text is printed on
      the line itself (the candidate's 詳細 button floats the full
