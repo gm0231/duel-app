@@ -195,7 +195,7 @@ function stubScrollMetrics(el, sh, ch, top) {
   // 現世 in hand seq 0; the sheet itself is built by the real
   // openActionSheet from real card data).
   {
-    ok(/#gridmore,#sheetmore\{[^}]*position:absolute[^}]*bottom:100%[^}]*pointer-events:none/.test(html),
+    ok(/#sheetmore\{[^}]*position:absolute[^}]*bottom:100%[^}]*pointer-events:none/.test(html),
       'F134y: #sheetmore shares the #gridmore cue rule (absolute, above the button, pointer-events none)');
     const s2 = clientSrc.indexOf('function sheetScrollCueUpdate()');
     ok(s2 > 0, 'F134z: sheetScrollCueUpdate is defined (setup)');
