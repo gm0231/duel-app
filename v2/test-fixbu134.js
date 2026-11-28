@@ -183,6 +183,85 @@ function stubScrollMetrics(el, sh, ch, top) {
   }
   ok(!!doc.getElementById('chain-pass'), 'F134w: パス stays rendered beside the region (buttons always visible)');
   ok(!ev('__fx.error'), 'F134x: no FX error across the cases (got ' + ev('__fx.error') + ')');
+
+  // ---------- BU-134b: action-sheet scroll cue (#sheetmore) ----------
+  // Triage (Chromium probe, real play at 620h): the 現世 action sheet
+  // holds 641px of content in a 536px box, and the first paint shows
+  // the effect text half-cut behind the sticky 選択に戻る row with no
+  // cue that the sheet scrolls. The remedy reuses the grid sheet's
+  // #gridmore shape (a pill floating just above the sticky button
+  // while there is more below). Drive the REAL sheet: the same
+  // fabrication the Chromium probe used (one actionMap entry for
+  // 現世 in hand seq 0; the sheet itself is built by the real
+  // openActionSheet from real card data).
+  {
+    ok(/#gridmore,#sheetmore\{[^}]*position:absolute[^}]*bottom:100%[^}]*pointer-events:none/.test(html),
+      'F134y: #sheetmore shares the #gridmore cue rule (absolute, above the button, pointer-events none)');
+    const s2 = clientSrc.indexOf('function sheetScrollCueUpdate()');
+    ok(s2 > 0, 'F134z: sheetScrollCueUpdate is defined (setup)');
+    if (s2 > 0) {
+      const body2 = clientSrc.slice(s2, s2 + 600);
+      ok(body2.includes("document.querySelector('#sheet #sheetmore')"), 'F134aa: the cue is looked up inside #sheet');
+      ok(body2.includes('sh.scrollHeight - sh.scrollTop - sh.clientHeight > 24'), 'F134ab: more-below is measured the grid-cue way (> 24px remaining)');
+      ok(body2.includes("cue.style.display = more ? '' : 'none'"), 'F134ac: the cue shows only while there is more below');
+      ok(clientSrc.slice(Math.max(0, s2 - 1400), s2).includes('BU-134b'), 'F134ad: the cue is documented as BU-134b (comment block above the function)');
+    }
+    ok(clientSrc.includes("'<div class=\"btnrow\"><div id=\"sheetmore\" style=\"display:none\">▼ まだ下に続きがあります</div><button class=\"bigbtn sub\" id=\"sheet-cancel\">選択に戻る</button></div>'"),
+      'F134ae: the action sheet builds the cue pill inside its btnrow (hidden by default)');
+    ok(clientSrc.includes("sh0.addEventListener('scroll', sheetScrollCueUpdate, { passive: true })"),
+      'F134af: the sheet wires a scroll listener to the cue update (bound once)');
+    ok(clientSrc.includes('requestAnimationFrame(() => sheetScrollCueUpdate());'),
+      'F134ag: the cue is sized to the draw on open (first paint carries it)');
+    let sheetOpened = 'not-run';
+    try {
+      sheetOpened = window.eval(`(() => {
+        actionMap.set('0:2:0', [{ code: 17484499, label: '魔法・罠をセット' }]);
+        openActionSheet('0:2:0');
+        return 'opened';
+      })()`);
+    } catch (e) { sheetOpened = 'throw:' + e.message; }
+    ok(sheetOpened === 'opened', 'F134ah: the real action sheet opens for 現世 in hand (got ' + sheetOpened + ')');
+    if (sheetOpened === 'opened') {
+      const cue = doc.querySelector('#sheet #sheetmore');
+      const sheetEl = doc.querySelector('#sheet');
+      const ct = doc.querySelector('#sheet .cardtext');
+      ok(!!cue, 'F134ai: the cue pill is rendered in the sheet');
+      if (cue) {
+        ok(cue.parentElement && cue.parentElement.classList.contains('btnrow'), 'F134aj: the cue sits inside the sticky btnrow (floats above the button)');
+        ok((cue.textContent || '').includes('まだ下に続きがあります'), 'F134ak: the cue names the scroll (text: ' + (cue.textContent || '').trim() + ')');
+        ok(cue.style.display === 'none', 'F134al: the cue starts hidden until sized (no flash on a fitting sheet)');
+      }
+      ok(!!ct && (ct.textContent || '').includes('シャッフルする'), 'F134am: the sheet carries the full 現世 effect text');
+      ok(!!doc.querySelector('#sheet #sheet-cancel'), 'F134an: 選択に戻る stays rendered (buttons always visible)');
+      if (cue && sheetEl) {
+        // overflow (the filed 620h geometry: 641 in a 534 box), at top.
+        stubScrollMetrics(sheetEl, 641, 534, 0);
+        ev('sheetScrollCueUpdate()');
+        ok(cue.style.display === '', 'F134ao: overflowing sheet at top shows the cue');
+        // scrolled to the bottom: the cue hides (via the scroll listener).
+        sheetEl.scrollTop = 107;
+        sheetEl.dispatchEvent(new window.Event('scroll'));
+        ok(cue.style.display === 'none', 'F134ap: at the bottom the cue hides');
+        // scrolled back to the top: the cue returns.
+        sheetEl.scrollTop = 0;
+        sheetEl.dispatchEvent(new window.Event('scroll'));
+        ok(cue.style.display === '', 'F134aq: back at the top the cue returns');
+        // fitting content: no cue at all.
+        stubScrollMetrics(sheetEl, 500, 534, 0);
+        ev('sheetScrollCueUpdate()');
+        ok(cue.style.display === 'none', 'F134ar: a fitting sheet shows no cue');
+        // exactly at the 24px threshold: still no cue (no flicker).
+        stubScrollMetrics(sheetEl, 558, 534, 0);
+        ev('sheetScrollCueUpdate()');
+        ok(cue.style.display === 'none', 'F134as: 24px remaining shows no cue (threshold, no flicker)');
+        // one px more: the cue appears.
+        stubScrollMetrics(sheetEl, 559, 534, 0);
+        ev('sheetScrollCueUpdate()');
+        ok(cue.style.display === '', 'F134at: 25px remaining shows the cue');
+      }
+    }
+    ok(!ev('__fx.error'), 'F134au: no FX error across the sheet cases (got ' + ev('__fx.error') + ')');
+  }
   console.log(failures === 0 ? 'ALL FIXBU134 CHECKS PASSED' : failures + ' FIXBU134 CHECK(S) FAILED');
   process.exit(failures === 0 ? 0 : 1);
 })().catch((e) => { console.error('HARNESS ERROR', e); process.exit(2); });

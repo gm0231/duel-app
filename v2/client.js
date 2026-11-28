@@ -9575,7 +9575,16 @@ function openActionSheet(key) {
     // W-28 (brushup round 3): this sheet IS the pending idle
     // choice — closing it returns to that choice, so it takes
     // the selection-context label, not the viewing one.
-    '<div class="btnrow"><button class="bigbtn sub" id="sheet-cancel">選択に戻る</button></div>');
+    // BU-134b: the sheet is a scroller, and the cue pill rides
+    // the grid sheet's #gridmore shape (absolute, just above the
+    // sticky button, pointer-events none) — see sheetScrollCueUpdate.
+    '<div class="btnrow"><div id="sheetmore" style="display:none">▼ まだ下に続きがあります</div><button class="bigbtn sub" id="sheet-cancel">選択に戻る</button></div>');
+  // BU-134b: size the scroll cue to this draw, and bind the sheet's
+  // scroll listener once (the #sheet element itself persists across
+  // opens; only its innerHTML is rebuilt).
+  const sh0 = $('sheet');
+  if (sh0 && !sh0.dataset.sheetmoreBound) { sh0.dataset.sheetmoreBound = '1'; sh0.addEventListener('scroll', sheetScrollCueUpdate, { passive: true }); }
+  requestAnimationFrame(() => sheetScrollCueUpdate());
   // BU-125: this sheet is the pending idle choice — remember its
   // key so a view sheet that covers it can restore it on close.
   // A stash from the sheet this one just replaced is dropped: the
@@ -10353,6 +10362,26 @@ function gridScrollCueUpdate() {
   // not the sheet — measure whichever box actually scrolls.
   const sc = sh.querySelector('.sheet-scroll') || sh;
   const more = sc.scrollHeight - sc.scrollTop - sc.clientHeight > 24;
+  cue.style.display = more ? '' : 'none';
+}
+// BU-134b (triage of the run28 observation, 2026-11-29): the ACTION
+// sheet is a scroller too, but nothing said so. At 620h the 現世 sheet
+// holds 641px of content in a 536px box (Chromium probe: scrollHeight
+// 641 vs clientHeight 534, last cardtext line 16px below the sheet
+// bottom), and the first paint shows the effect text half-cut behind
+// the sticky opaque 選択に戻る row — the BU-129/130 shape, but making
+// it fit is not feasible here (107px overflow against a 150px art
+// band would leave a ~43px art strip). So the remedy is the cue, not
+// the fit: the same #gridmore shape, a pill floating just above the
+// button while there is more below, hidden once scrolled to the
+// bottom. It shows only when the sheet actually overflows; a fitting
+// sheet never sees it. (The half-cut line itself stays visible as
+// the scroll's own trace — the cue names it instead of looking like
+// a rendering bug.)
+function sheetScrollCueUpdate() {
+  const cue = document.querySelector('#sheet #sheetmore'); if (!cue) return;
+  const sh = $('sheet'); if (!sh) return;
+  const more = sh.scrollHeight - sh.scrollTop - sh.clientHeight > 24;
   cue.style.display = more ? '' : 'none';
 }
 // ---- BU-100: card-name word search on the declare grid and
