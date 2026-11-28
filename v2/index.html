@@ -802,6 +802,10 @@
      the button row is just the confirm button again. */
   .btnrow{flex-wrap:wrap;}
   #gridmore{position:absolute;left:0;right:0;bottom:100%;margin-bottom:6px;text-align:center;font-size:11px;color:var(--gold);background:#1d1811;border:1px solid var(--gold-dim);border-radius:6px;padding:4px 0;letter-spacing:.08em;pointer-events:none;z-index:2;}
+  /* BU-134b: same cue shape as #gridmore, for the action sheet.
+     Kept as its own rule (not a combined selector) so the BU-36 pin's
+     exact #gridmore{...} source check keeps passing. */
+  #sheetmore{position:absolute;left:0;right:0;bottom:100%;margin-bottom:6px;text-align:center;font-size:11px;color:var(--gold);background:#1d1811;border:1px solid var(--gold-dim);border-radius:6px;padding:4px 0;letter-spacing:.08em;pointer-events:none;z-index:2;}
   .gcard{border:1px solid var(--tile-edge);border-radius:6px;background:#3a2f1d url('../assets/card-art-placeholder-s.jpg') center/cover;min-height:170px;padding:4px;display:flex;flex-direction:column;justify-content:flex-end;cursor:pointer;}
   .gcard.back{background:#171208 url('../assets/card-back-s.jpg') center/cover;}
   .gcard .nm{font-size:11.5px;background:rgba(5,4,2,.94);padding:2px 4px;border-radius:2px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -930,6 +934,15 @@
      size however long the effect runs. 詳細 still opens the
      modal for the whole card. */
   .cand .fxline{font-size:12.5px;line-height:1.55;color:var(--gold);margin-top:3px;max-height:97px;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:2px;}
+  /* BU-134: the fxline scrolls inside 97px, but a cut-off tail
+     reads as the end of the text — nothing said there was more
+     (run 28: 《真源の帝王》② ends mid-sentence at a comma).
+     While the region can scroll, its bottom edge fades (the
+     hand/chainbar BU-78 pattern, vertical); once scrolled to
+     the bottom the fade lifts. Short texts never overflow, so
+     the cue never shows for them. */
+  .cand .fxline.canscroll{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 22px),transparent 100%);mask-image:linear-gradient(180deg,#000 calc(100% - 22px),transparent 100%);}
+  .cand .fxline.canscroll.scrolled-end{-webkit-mask-image:none;mask-image:none;}
   /* BU-28 (selection-clarity round): when a candidate's effect
      line is truncated, the guide to the full text is printed on
      the line itself (the candidate's 詳細 button floats the full
