@@ -194,6 +194,58 @@ function stubScrollMetrics(el, sh, ch, top) {
   ok(clientSrc.includes('function sheetScrollCueUpdate()'),
     'F135aa: sheetScrollCueUpdate is still defined');
 
+  // BU-135 follow-up (2026-11-30): the candidate LIST scrolls too.
+  // BU-135's thumbnails made each candidate ~15px taller, so at
+  // 620h with 3 candidates the first candidate's 発動する button is
+  // half-cut at the dock's bottom edge (parent eyeballed the full
+  // screen) with no sign the list scrolls — the BU-134 fade is the
+  // effect text's cue, not the list's. The list gets the same
+  // floating pill as the grid/action sheets. Source pins:
+  ok(/#dockmore\{[^}]*position:absolute[^}]*bottom:100%[^}]*pointer-events:none/.test(html),
+    'F135ab: the #dockmore cue rule exists as its own rule (floating pill, same shape as #gridmore/#sheetmore)');
+  ok(/#dock \.row\{[^}]*position:relative/.test(html),
+    'F135ac: the パス row is the pill\'s relative anchor');
+  ok(clientSrc.includes('function dockCandsCueUpdate()'),
+    'F135ad: dockCandsCueUpdate is defined');
+  ok(clientSrc.includes("'<div class=\"row\"><div id=\"dockmore\" style=\"display:none\">▼ まだ下に続きがあります</div>'"),
+    'F135ae: the pill is rendered inside the パス row (above the button, over the scroller\'s bottom edge)');
+  ok(/candsEl\.addEventListener\('scroll', \(\) => dockCandsCueUpdate\(\)/.test(clientSrc),
+    'F135af: the candidate list wires its scroll listener to the cue updater');
+  // Behaviour pins on the live dock (same 3-candidate dock as above):
+  // the cue shows while more candidates sit below the fold, hides
+  // at the bottom, and never shows when the list fits.
+  const candsEl = doc.querySelector('#dock .cands');
+  const pill = doc.querySelector('#dock #dockmore');
+  ok(!!candsEl && !!pill, 'F135ag: the candidate list and its cue pill render (setup)');
+  if (candsEl && pill) {
+    stubScrollMetrics(candsEl, 900, 400, 0);
+    ev('dockCandsCueUpdate()');
+    ok(pill.style.display !== 'none',
+      'F135ah: with more below the fold the cue pill shows (display ' + pill.style.display + ')');
+    candsEl.scrollTop = 476; // 900 - 400 - 24 = bottom edge of the >24px band
+    candsEl.dispatchEvent(new window.Event('scroll'));
+    ok(pill.style.display === 'none',
+      'F135ai: scrolled to the bottom the cue pill hides (display ' + pill.style.display + ')');
+    stubScrollMetrics(candsEl, 400, 400, 0);
+    ev('dockCandsCueUpdate()');
+    ok(pill.style.display === 'none',
+      'F135aj: a fitting list never shows the cue (display ' + pill.style.display + ')');
+    stubScrollMetrics(candsEl, 425, 400, 0); // 25px remain: just over the threshold
+    ev('dockCandsCueUpdate()');
+    ok(pill.style.display !== 'none',
+      'F135ak: 25px remaining shows the cue (threshold, no flicker)');
+    stubScrollMetrics(candsEl, 424, 400, 0); // 24px remain: at the threshold
+    ev('dockCandsCueUpdate()');
+    ok(pill.style.display === 'none',
+      'F135al: 24px remaining shows no cue (threshold)');
+  }
+  // The pill must not cover the パス button itself (it floats above
+  // the row, not over it) and the dock's other cues are untouched.
+  ok(!!doc.getElementById('chain-pass') && doc.getElementById('chain-pass').style.display !== 'none',
+    'F135am: パス stays rendered beside the region');
+  ok(/#gridmore\{[^}]*position:absolute[^}]*bottom:100%[^}]*pointer-events:none/.test(html),
+    'F135an: the #gridmore cue rule is untouched');
+
   console.log(failures === 0 ? 'ALL FIXBU135 CHECKS PASSED' : failures + ' FIXBU135 CHECK(S) FAILED');
   process.exit(failures === 0 ? 0 : 1);
 })().catch((e) => { console.log('ERROR', e && e.stack || e); process.exit(1); });
