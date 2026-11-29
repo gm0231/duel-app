@@ -10076,8 +10076,15 @@ function uiChain(prompt, state) {
         // (a card with several chainable effects must not read as
         // one undifferentiated name)
         const cfx = entryEffect(e, 'chain');
-        return '<div class="cand' + (disChain ? ' dismissed' : '') + '" data-chain="' + i + '"><div class="cname">' + cardName(e.code) + '</div>' +
-          '<div class="loc">' + locLabel(e) + (disChain ? '（このチェーンでは聞かない）' : '') + '</div>' +
+        // BU-135: the candidate carries the same small thumbnail as
+        // the cause row above (38x52 .causeart, artInline with the
+        // candidate's own seat deck key) — the dock showed the
+        // trigger card with art and the candidates as bare text, so
+        // a candidate could not be told apart by its picture. The
+        // head row grows to the art's height (52px); the fxline
+        // frame and its BU-134 fade are untouched.
+        return '<div class="cand' + (disChain ? ' dismissed' : '') + '" data-chain="' + i + '"><div class="candhead"><span class="causeart"' + artInline(e.code, false, deckKeyOfSeat(e.con)) + '></span><div class="candheadtxt"><div class="cname">' + cardName(e.code) + '</div>' +
+          '<div class="loc">' + locLabel(e) + (disChain ? '（このチェーンでは聞かない）' : '') + '</div></div></div>' +
           // layout-fix J4 -> layout-fix3 K4: the candidate carries
           // its effect's FULL body (the old 28-character excerpt
           // cut the effect away) — but inside a fixed-height
