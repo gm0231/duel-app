@@ -505,7 +505,7 @@
   .cand .disrow{display:flex;gap:6px;margin-top:6px;}
   .cand .disbtn{flex:1;min-height:42px;font-size:12px;color:#f0c08a;background:#2a1c0d;border:1px solid #a86a2a;border-radius:6px;padding:7px 6px;cursor:pointer;}
   .cand.dismissed{opacity:.45;border-style:dashed;}
-  #dock .row{display:flex;gap:6px;margin-top:8px;}
+  #dock .row{display:flex;gap:6px;margin-top:8px;position:relative;}
   #dock .sub{font-size:12.5px;line-height:1.55;color:var(--txt-dim);margin-top:6px;}
   .bigbtn{flex:1;background:var(--gold);color:#191104;border:0;border-radius:6px;font-size:14px;font-weight:700;padding:12px;}
   .bigbtn.sub{background:var(--panel2);color:var(--txt);border:1px solid var(--tile-edge);font-weight:400;}
@@ -808,6 +808,16 @@
      Kept as its own rule (not a combined selector) so the BU-36 pin's
      exact #gridmore{...} source check keeps passing. */
   #sheetmore{position:absolute;left:0;right:0;bottom:100%;margin-bottom:6px;text-align:center;font-size:11px;color:var(--gold);background:#1d1811;border:1px solid var(--gold-dim);border-radius:6px;padding:4px 0;letter-spacing:.08em;pointer-events:none;z-index:2;}
+  /* BU-135 follow-up (2026-11-30): same cue shape as #gridmore /
+     #sheetmore, for the chain dock's candidate list. BU-135's
+     thumbnails made each candidate ~15px taller, so at 620h with
+     3 candidates the first candidate's 発動する button is half-cut
+     at the dock's bottom edge with no sign the list scrolls. The
+     pill floats just above the パス row (absolute against the
+     relative .row), over the scroller's bottom edge. Kept as its
+     own rule (not a combined selector) so the BU-36 pin's exact
+     #gridmore{...} source check keeps passing. */
+  #dockmore{position:absolute;left:0;right:0;bottom:100%;margin-bottom:6px;text-align:center;font-size:11px;color:var(--gold);background:#1d1811;border:1px solid var(--gold-dim);border-radius:6px;padding:4px 0;letter-spacing:.08em;pointer-events:none;z-index:2;}
   .gcard{border:1px solid var(--tile-edge);border-radius:6px;background:#3a2f1d url('../assets/card-art-placeholder-s.jpg') center/cover;min-height:170px;padding:4px;display:flex;flex-direction:column;justify-content:flex-end;cursor:pointer;}
   .gcard.back{background:#171208 url('../assets/card-back-s.jpg') center/cover;}
   .gcard .nm{font-size:11.5px;background:rgba(5,4,2,.94);padding:2px 4px;border-radius:2px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}

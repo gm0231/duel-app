@@ -8234,6 +8234,21 @@ function dockFxlineCueUpdate() {
     fx.classList.toggle('scrolled-end', can && fx.scrollTop + fx.clientHeight >= fx.scrollHeight - 1);
   });
 }
+// BU-135 follow-up (2026-11-30): the candidate LIST itself scrolls
+// (.cands is the dock's flex scroller), and BU-135's thumbnails
+// pushed the first candidate's 発動する button half off the bottom
+// edge at 620h with 3 candidates — with no sign the list scrolls
+// (the BU-134 fade is the effect text's cue, not the list's). So
+// the list gets the same floating pill as the grid/action sheets
+// (#gridmore / #sheetmore): visible only while more candidates sit
+// below the fold (>24px, the same threshold), gone at the bottom.
+// jsdom reports 0 heights — the cue simply stays off there.
+function dockCandsCueUpdate() {
+  const cue = document.querySelector('#dock #dockmore'); if (!cue) return;
+  const cands = document.querySelector('#dock .cands'); if (!cands) return;
+  const more = cands.scrollHeight - cands.scrollTop - cands.clientHeight > 24;
+  cue.style.display = more ? '' : 'none';
+}
 function chainbarScrollUpdate(state, savedScroll) {
   const cb = $('chainbar'); if (!cb) return;
   if (!cb.dataset.cueWired) {
@@ -10122,7 +10137,7 @@ function uiChain(prompt, state) {
         return '<div class="duelsection">自動パス設定中：' + [...new Set(dd.map(e => dismissalName(e)))].join('・') +
           dd.map(e => '<button data-undismiss="' + duelKey(e) + '">' + dismissalName(e) + ' を解除</button>').join('') + '</div>';
       })() +
-      '<div class="row">' + (prompt.forced ? '' : '<button class="bigbtn" id="chain-pass">パス</button>') + '</div>' +
+      '<div class="row"><div id="dockmore" style="display:none">▼ まだ下に続きがあります</div>' + (prompt.forced ? '' : '<button class="bigbtn" id="chain-pass">パス</button>') + '</div>' +
       // W-17: what パス commits to, and that the question can
       // return — stated once, under the button itself.
       // BU-81 (2026-11-14): the old line promised "at this
@@ -10213,6 +10228,16 @@ function uiChain(prompt, state) {
       const on = document.getElementById('app').classList.toggle('dockpeek');
       pk.textContent = on ? 'ドックに戻る' : '盤面を見る';
     });
+    // BU-135 follow-up: the candidate list's own scroll cue — wire
+    // .cands (rebuilt on every draw, so the listener dies with the
+    // old nodes like the fxline ones) and set its initial state.
+    // Placed BEFORE the BU-134 fxline wiring so the F134i source
+    // pin (dockFxlineCueUpdate() directly followed by the
+    // fix-oldbu-1116 comment) keeps passing; the two updaters are
+    // independent and order between them does not matter.
+    const candsEl = $('dock').querySelector('.cands');
+    if (candsEl) candsEl.addEventListener('scroll', () => dockCandsCueUpdate(), { passive: true });
+    dockCandsCueUpdate();
     // BU-134: the candidate effect region's scroll cue — wire
     // each fxline's scroll listener and set its initial state
     // (a long effect shows the bottom fade until scrolled to
