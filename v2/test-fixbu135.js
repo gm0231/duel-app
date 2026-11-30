@@ -199,16 +199,25 @@ function stubScrollMetrics(el, sh, ch, top) {
   // 620h with 3 candidates the first candidate's 発動する button is
   // half-cut at the dock's bottom edge (parent eyeballed the full
   // screen) with no sign the list scrolls — the BU-134 fade is the
-  // effect text's cue, not the list's. The list gets the same
-  // floating pill as the grid/action sheets. Source pins:
-  ok(/#dockmore\{[^}]*position:absolute[^}]*bottom:100%[^}]*pointer-events:none/.test(html),
-    'F135ab: the #dockmore cue rule exists as its own rule (floating pill, same shape as #gridmore/#sheetmore)');
-  ok(/#dock \.row\{[^}]*position:relative/.test(html),
-    'F135ac: the パス row is the pill\'s relative anchor');
+  // effect text's cue, not the list's. The list gets the same gold
+  // pill as the grid/action sheets. BU-136 (2026-12-01) moved it
+  // from a floating overlay to its own in-flow row: the float
+  // covered the first candidate's 聞かない buttons at 700h.
+  // Source pins:
+  // BU-136 (2026-12-01): the cue is an in-flow row of its own, not
+  // a floating overlay — the floating pill covered the first
+  // candidate's 聞かない buttons at 700h (run 30). The rule keeps
+  // the gold pill look but takes its own flex row, so it can cover
+  // nothing; display:none at the bottom collapses the row.
+  ok(/#dockmore\{[^}]*flex:0 0 auto[^}]*margin:6px 0 0[^}]*text-align:center/.test(html) &&
+    !/#dockmore\{[^}]*position:absolute/.test(html),
+    'F135ab: the #dockmore cue rule exists as its own rule (in-flow gold pill, BU-136)');
+  ok(!/#dock \.row\{[^}]*position:relative/.test(html),
+    'F135ac: the パス row no longer anchors the pill (BU-136: in-flow, not floating)');
   ok(clientSrc.includes('function dockCandsCueUpdate()'),
     'F135ad: dockCandsCueUpdate is defined');
-  ok(clientSrc.includes("'<div class=\"row\"><div id=\"dockmore\" style=\"display:none\">▼ まだ下に続きがあります</div>'"),
-    'F135ae: the pill is rendered inside the パス row (above the button, over the scroller\'s bottom edge)');
+  ok(clientSrc.includes("'<div id=\"dockmore\" style=\"display:none\">▼ まだ下に続きがあります</div>' +\n      '<div class=\"row\">'"),
+    'F135ae: the pill is rendered as its own row before the パス row (not inside it)');
   ok(/candsEl\.addEventListener\('scroll', \(\) => dockCandsCueUpdate\(\)/.test(clientSrc),
     'F135af: the candidate list wires its scroll listener to the cue updater');
   // Behaviour pins on the live dock (same 3-candidate dock as above):

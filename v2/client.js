@@ -8239,9 +8239,13 @@ function dockFxlineCueUpdate() {
 // pushed the first candidate's 発動する button half off the bottom
 // edge at 620h with 3 candidates — with no sign the list scrolls
 // (the BU-134 fade is the effect text's cue, not the list's). So
-// the list gets the same floating pill as the grid/action sheets
+// the list gets the same gold pill as the grid/action sheets
 // (#gridmore / #sheetmore): visible only while more candidates sit
 // below the fold (>24px, the same threshold), gone at the bottom.
+// BU-136: the pill is an in-flow row of its own (not a floating
+// overlay) — it used to sit just above the パス row and covered
+// the first candidate's 聞かない buttons at 700h. In flow it can
+// cover nothing; the list absorbs it by shrinking.
 // jsdom reports 0 heights — the cue simply stays off there.
 function dockCandsCueUpdate() {
   const cue = document.querySelector('#dock #dockmore'); if (!cue) return;
@@ -10137,7 +10141,14 @@ function uiChain(prompt, state) {
         return '<div class="duelsection">自動パス設定中：' + [...new Set(dd.map(e => dismissalName(e)))].join('・') +
           dd.map(e => '<button data-undismiss="' + duelKey(e) + '">' + dismissalName(e) + ' を解除</button>').join('') + '</div>';
       })() +
-      '<div class="row"><div id="dockmore" style="display:none">▼ まだ下に続きがあります</div>' + (prompt.forced ? '' : '<button class="bigbtn" id="chain-pass">パス</button>') + '</div>' +
+      // BU-136 (2026-12-01): the cue is an in-flow row of its own
+      // between the list (or the dismissal note) and the パス row.
+      // It used to float just above the パス row and covered the
+      // bottom half of the first candidate's 聞かない buttons at
+      // 700h (run 30). In flow it can cover nothing; display:none
+      // at the bottom collapses the row and gives the space back.
+      '<div id="dockmore" style="display:none">▼ まだ下に続きがあります</div>' +
+      '<div class="row">' + (prompt.forced ? '' : '<button class="bigbtn" id="chain-pass">パス</button>') + '</div>' +
       // W-17: what パス commits to, and that the question can
       // return — stated once, under the button itself.
       // BU-81 (2026-11-14): the old line promised "at this
@@ -11060,11 +11071,32 @@ function uiAnnounceBits(prompt, state) {
   draw();
 }
 function uiAnnounceNumber(prompt, state) {
+  // BU-137 (2026-12-01): (a) the declaration is mandatory — the
+  // engine issues ANNOUNCE_NUMBER with no cancel path (the human
+  // answers only by tapping a number; finishPrompt is the sole
+  // resolution, and the bot fallback's i32resp(0) is a safety net
+  // only). The sheet's × is display:none for prompt sheets
+  // (index.html shows #sheetx for data-kind="view" only) and a
+  // scrim tap closes view sheets only, so there is no cancel
+  // affordance to explain — the sheet says so instead, with the
+  // same （必須） the card-declare sheet (uiAnnounceCard) uses.
+  // (b) the effect text below the numbers can run past the
+  // sheet's bottom edge with no cue, so the sheet carries the
+  // action sheet's #sheetmore pill (same shape, same updater,
+  // same >24px threshold) in a sticky btnrow.
   sheetOpen('<div class="ttl">数値の宣言</div>' + contextLineHTML(prompt) +
-    (prompt.context && prompt.context.code ? '<div class="sub">' + qName(cardName(prompt.context.code)) + 'の効果で宣言する数を選んでください。タップするとその数で確定します。</div>' : '') + retryWarn(prompt) +
+    (prompt.context && prompt.context.code ? '<div class="sub">' + qName(cardName(prompt.context.code)) + 'の効果で宣言する数を選んでください。タップするとその数で確定します。（必須）</div>' : '') + retryWarn(prompt) +
     prompt.options.map((o, i) => '<button class="optbtn" data-num="' + i + '">' + o + '</button>').join('') +
-    (prompt.context && prompt.context.code ? fxBlockHTML(prompt.context.code, null) : ''));
+    (prompt.context && prompt.context.code ? fxBlockHTML(prompt.context.code, null) : '') +
+    '<div class="btnrow"><div id="sheetmore" style="display:none">▼ まだ下に続きがあります</div></div>');
   $('sheet').querySelectorAll('[data-num]').forEach(b => b.addEventListener('click', () => { playClick(); finishPrompt(E.i32resp(+b.dataset.num)); }));
+  // BU-137(b): size the scroll cue to this draw, and bind the
+  // sheet's scroll listener once (shared with the action sheet's
+  // binding through dataset.sheetmoreBound — the #sheet element
+  // persists across opens, only its innerHTML is rebuilt).
+  const sh0 = $('sheet');
+  if (sh0 && !sh0.dataset.sheetmoreBound) { sh0.dataset.sheetmoreBound = '1'; sh0.addEventListener('scroll', sheetScrollCueUpdate, { passive: true }); }
+  requestAnimationFrame(() => sheetScrollCueUpdate());
 }
 // BU-23 (declare grid): copies of the SAME code are fungible —
 // announcing any of them announces that code, so the grid may
