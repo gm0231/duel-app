@@ -10136,7 +10136,7 @@ function uiChain(prompt, state) {
         // effect in a single prompt are the same class (BU-04)
         const dd = [...new Map(prompt.entries.filter(e => dismissedDuel.has(duelKey(e))).map(e => [duelKey(e), e])).values()];
         if (noDismiss) return prompt.forced ? '' :
-          '<div class="duelsection respnote">『聞かない』設定は、応答モード「毎回」では効きません（「おまかせ」で有効になります）</div>';
+          '<div class="duelsection respnote">『聞かない』設定は毎回では効かず、おまかせで有効</div>';
         if (!dd.length) return '';
         return '<div class="duelsection">自動パス設定中：' + [...new Set(dd.map(e => dismissalName(e)))].join('・') +
           dd.map(e => '<button data-undismiss="' + duelKey(e) + '">' + dismissalName(e) + ' を解除</button>').join('') + '</div>';
