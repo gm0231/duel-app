@@ -14,7 +14,9 @@
  * of the respnote's first line.
  *
  * Requirement: the cue pill must never cover operation wording
- * (the 聞かない buttons, the respnote) at any scroll position.
+ * (the 聞かない buttons, the respnote — BU-139, 2026-12-02, merged
+ * the respnote row into the .sub, so the wording it must not cover
+ * is now the .sub's merged note) at any scroll position.
  *
  * Adopted: the pill becomes an in-flow row of its own, between the
  * candidate list (or the dismissal note) and the パス row. It can
@@ -52,7 +54,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // ---------- BU-136 source pins ----------
 {
-  ok(/#dockmore\{[^}]*flex:0 0 auto[^}]*margin:6px 0 0[^}]*text-align:center/.test(html) &&
+  ok(/#dockmore\{[^}]*flex:0 0 auto[^}]*margin:2px 0 0[^}]*text-align:center/.test(html) &&
     !/#dockmore\{[^}]*position:absolute/.test(html),
     'F136a: the #dockmore cue rule is an in-flow row (flex, no absolute positioning)');
   ok(!clientSrc.includes("'<div class=\"row\"><div id=\"dockmore\""),
@@ -180,18 +182,20 @@ function driveDock(window, chainFx, chainState) {
   if (pass) pass.click();
   await sleep(100);
 
-  // ---- 毎回 mode (resp 'on'): no disbtns, the respnote shows ----
+  // ---- 毎回 mode (resp 'on'): no disbtns; the respnote row is gone
+  // (BU-139 merged it into .sub), so the pill follows .cands ----
   ev('fxSettings.resp = "on"');
   driveDock(window, chainFx, chainState);
   const pill2 = doc.querySelector('#dock #dockmore');
   const respnote = doc.querySelector('#dock .duelsection.respnote');
+  const cands2 = doc.querySelector('#dock .cands');
   const disbtns2 = [...doc.querySelectorAll('#dock .disbtn')];
   ok(!!pill2, 'F136r: the cue pill renders in 毎回 mode (setup)');
   ok(disbtns2.length === 0, 'F136s: no 聞かない buttons render in 毎回 mode (got ' + disbtns2.length + ')');
-  ok(!!respnote, 'F136t: the respnote renders in 毎回 mode (setup)');
-  if (pill2 && respnote) {
-    ok(pill2.previousElementSibling === respnote,
-      'F136u: the pill sits after the respnote (it cannot cover its first line)');
+  ok(!respnote, 'F136t: no respnote row in 毎回 mode (BU-139 merged it into .sub)');
+  if (pill2 && cands2) {
+    ok(pill2.previousElementSibling === cands2,
+      'F136u: the pill sits after the candidate list (it cannot cover its first line)');
     ok(pill2.parentElement === doc.querySelector('#dock'),
       'F136v: the pill is still a direct child of #dock in 毎回 mode');
   }

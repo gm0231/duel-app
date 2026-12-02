@@ -10135,8 +10135,15 @@ function uiChain(prompt, state) {
         // one row per dismissed CLASS: two copies of one card's
         // effect in a single prompt are the same class (BU-04)
         const dd = [...new Map(prompt.entries.filter(e => dismissedDuel.has(duelKey(e))).map(e => [duelKey(e), e])).values()];
-        if (noDismiss) return prompt.forced ? '' :
-          '<div class="duelsection respnote">『聞かない』設定は毎回では効かず、おまかせで有効</div>';
+        // fix-bu139-140-1201 (BU-139): the 毎回 respnote is NO LONGER
+        // its own row. It cost 31px + 8px margin of dock height, and
+        // in a full dock (620h, 3 candidates) that pushed the first
+        // candidate's 発動する button below the list's fold entirely.
+        // Its text now lives in the .sub below (merged with the パス
+        // note), so the note is still readable in full — the row was
+        // the problem, not the words. The 自動パス設定中 section
+        // below is untouched (おまかせ mode only).
+        if (noDismiss) return '';
         if (!dd.length) return '';
         return '<div class="duelsection">自動パス設定中：' + [...new Set(dd.map(e => dismissalName(e)))].join('・') +
           dd.map(e => '<button data-undismiss="' + duelKey(e) + '">' + dismissalName(e) + ' を解除</button>').join('') + '</div>';
@@ -10159,7 +10166,17 @@ function uiChain(prompt, state) {
       // The pass itself is real (the exact bytes of the tray's
       // しない, through finishPrompt); the wording now says
       // exactly that scope.
-      (prompt.forced ? '' : '<div class="sub">パス＝この確認では発動しません。相手がチェーンを重ねたり場面が変わると、新しい確認が来ることがあります。</div>');
+      // fix-bu139-140-1201 (BU-139): the sub is kept to 2 lines so the
+      // first candidate's action row fits at first paint (620h). In
+      // 毎回 mode it also carries the old respnote's words — the
+      // respnote row itself is gone (see the duelsection note above).
+      // The おまかせ wording keeps both triggers BU-81 named
+      // (chain stacking / scene change), compressed, AND the hedge
+      // "来ることがあります" (a new confirmation MAY come — "来ます"
+      // would overstate it as certain; CB10b pins the hedged form).
+      // The 毎回 wording keeps the arrival of a new confirmation
+      // but drops the trigger enumeration to stay on 2 lines.
+      (prompt.forced ? '' : '<div class="sub">' + (noDismiss ? 'パス＝この確認では発動しません。『聞かない』設定は毎回では効きません。新しい確認が来ることがあります。' : 'パス＝この確認では発動しません。チェーンが重なる・場面が変わると新しい確認が来ることがあります。') + '</div>');
     $('dock').className = 'on'; // exact class is a contract (tests/tools match on it) — do not append state classes here
     // BU-99 (fix9396-1115): the first-draw slide (translateY 14px over
     // 300 ms) is REMOVED. Round 4 (H1) chose the slide over an opacity

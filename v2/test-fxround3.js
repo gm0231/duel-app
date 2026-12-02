@@ -8,9 +8,10 @@
      capture rig: sheetwrap stayed 'on peek' with the dock up).
      G3/BU-32 — in response mode 毎回 ('on'), dismissals are inert
      by design; the dock must not render the 聞かない controls at
-     all, must show the respnote instead, and the chip must label
-     the settings as inert. In おまかせ ('auto') the controls and
-     the standard chip text are unchanged.
+     all, must state plainly (in the .sub, since BU-139 merged the
+     old respnote row into it) that 聞かない is inert in 毎回, and
+     the chip must label the settings as inert. In おまかせ
+     ('auto') the controls and the standard chip text are unchanged.
      BU-15 — the auto-pass chip is in flow (BU-73: header row 2).
      G1a/G2 — delivered-CSS contracts on index.html: the dock
      ground is fully opaque; the dock is a capped flex column
@@ -114,9 +115,12 @@ async function boot() {
   ok(await waitDock(), 'FX3-6: dock opens in 毎回 mode');
   ok(!doc.querySelector('#dock [data-dismiss]') && !doc.querySelector('#dock [data-dueldismiss]'),
     'FX3-7: BU-32 — 毎回 mode renders NO 聞かない controls (they cannot take effect)');
-  const note = doc.querySelector('#dock .respnote');
-  ok(!!note && note.textContent.includes('毎回') && note.textContent.includes('おまかせ'),
-    'FX3-8: BU-32 — the dock states plainly that 聞かない is inert in 毎回 mode');
+  // BU-139 (2026-12-02): the respnote row is gone — its words live
+  // in the .sub (merged). The dock must still state plainly that
+  // 聞かない is inert in 毎回 mode; the .sub is where that now reads.
+  const note = doc.querySelector('#dock .sub');
+  ok(!!note && note.textContent.includes('聞かない') && note.textContent.includes('毎回') && note.textContent.includes('効きません'),
+    'FX3-8: BU-32 — the dock states plainly that 聞かない is inert in 毎回 mode (in the merged .sub)');
   ok(await answerPass(), 'FX3-9: pass still answers in 毎回 mode');
 
   // chip labelling under 毎回
