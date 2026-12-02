@@ -94,7 +94,7 @@ const name = (c) => data.names[c];
   // uniform min-height 170px content — the sweep measured every row
   // 170px tall at 620/700/998 (see smallfix3-1116/RECORD.md).
   ok(!clientSrc.includes('class="itext"') && /\.grid\{[^}]*display:flex[^}]*\}/.test(html) && !/\.grid\{[^}]*align-items/.test(html) &&
-     /\.cand \.fxline\{[^}]*max-height:97px[^}]*overflow-y:auto/.test(html),
+     /\.cand \.fxline\{[^}]*max-height:60px[^}]*overflow-y:auto/.test(html),
     'LF3-K4a: no inline effect text on candidate tiles; uniform grid rows (flex stretch, no align-items override); the dock effect body lives in a fixed-height scrolling region');
   ok(clientSrc.includes("notice: true") && clientSrc.includes("if (typeof savedFx.notice === 'boolean') fxSettings.notice = savedFx.notice") &&
      clientSrc.includes("if (!fxSettings.notice) { fxRecord('noticesuppressed', { text }); return; }") &&
@@ -359,7 +359,7 @@ function scriptedHuman(TARGET, capture) {
         ok(!!fx, 'LF3-K4i: the dock candidate renders its effect line');
         if (fx) {
           const cs = window.getComputedStyle(fx);
-          ok(cs.maxHeight === '97px' && cs.overflowY === 'auto',
+          ok(cs.maxHeight === '60px' && cs.overflowY === 'auto',
             'LF3-K4j: the effect region is fixed-height with its own scroll (max-height ' + cs.maxHeight + ', overflow-y ' + cs.overflowY + ')');
           ok(fx.textContent.replace(/\s+/g, ' ').includes(probe.body.replace(/\s+/g, ' ')),
             'LF3-K4k: the region carries the FULL body (' + fx.textContent.length + ' chars), not an excerpt');

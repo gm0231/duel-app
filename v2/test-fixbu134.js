@@ -71,8 +71,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     'F134h: each fxline wires a scroll listener to the cue update');
   ok(clientSrc.includes('dockFxlineCueUpdate();\n    // fix-oldbu-1116'),
     'F134i: the dock draw() sets the cue state after wiring (first paint carries the cue)');
-  ok(/\.cand \.fxline\{[^}]*max-height:97px[^}]*overflow-y:auto/.test(html),
-    'F134j: the 97px scrolling frame itself is unchanged (K4 contract holds)');
+  ok(/\.cand \.fxline\{[^}]*max-height:60px[^}]*overflow-y:auto/.test(html),
+    'F134j: the 60px scrolling frame (BU-139 lowered it from 97px so the action row fits; the scroll + fade contract holds)');
   ok(clientSrc.includes("'<button class=\"candinfo\" data-info=\"' + i + '\">詳細</button></div>'"),
     'F134k: the 詳細 button (full text in the modal) is untouched');
 }
@@ -144,7 +144,7 @@ function stubScrollMetrics(el, sh, ch, top) {
   ok(!!fx, 'F134m: the dock candidate renders its effect line');
   if (fx) {
     const cs = window.getComputedStyle(fx);
-    ok(cs.maxHeight === '97px' && cs.overflowY === 'auto',
+    ok(cs.maxHeight === '60px' && cs.overflowY === 'auto',
       'F134n: the effect region is fixed-height with its own scroll (max-height ' + cs.maxHeight + ', overflow-y ' + cs.overflowY + ')');
     ok(fx.textContent.replace(/\s+/g, ' ').includes(probe.body.replace(/\s+/g, ' ')),
       'F134o: the region carries the FULL body (' + fx.textContent.length + ' chars), not an excerpt');

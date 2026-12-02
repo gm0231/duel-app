@@ -60,8 +60,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     'F135d: the candidate renders the cause-row thumbnail with its own code and seat deck key');
   ok(clientSrc.slice(Math.max(0, s - 900), s).includes('BU-135'),
     'F135e: the thumbnail is documented as BU-135 (comment block above the render)');
-  ok(/\.cand \.fxline\{[^}]*max-height:97px[^}]*overflow-y:auto/.test(html),
-    'F135f: the 97px fxline frame is unchanged (K4 contract holds)');
+  ok(/\.cand \.fxline\{[^}]*max-height:60px[^}]*overflow-y:auto/.test(html),
+    'F135f: the 60px fxline frame (BU-139 lowered it from 97px; the scroll + fade contract holds)');
   ok(/\.cand \.fxline\.canscroll\{[^}]*mask-image:linear-gradient\(180deg,#000 calc\(100% - 22px\),transparent 100%\)/.test(html),
     'F135g: the BU-134 bottom fade rule is untouched');
   ok(clientSrc.includes("'<button class=\"candinfo\" data-info=\"' + i + '\">詳細</button></div>'"),
@@ -209,7 +209,7 @@ function stubScrollMetrics(el, sh, ch, top) {
   // candidate's 聞かない buttons at 700h (run 30). The rule keeps
   // the gold pill look but takes its own flex row, so it can cover
   // nothing; display:none at the bottom collapses the row.
-  ok(/#dockmore\{[^}]*flex:0 0 auto[^}]*margin:6px 0 0[^}]*text-align:center/.test(html) &&
+  ok(/#dockmore\{[^}]*flex:0 0 auto[^}]*margin:2px 0 0[^}]*text-align:center/.test(html) &&
     !/#dockmore\{[^}]*position:absolute/.test(html),
     'F135ab: the #dockmore cue rule exists as its own rule (in-flow gold pill, BU-136)');
   ok(!/#dock \.row\{[^}]*position:relative/.test(html),
