@@ -12210,6 +12210,27 @@ function wireSeg(id, apply) {
       hdrRO.observe($('header'));
     } catch (e) {}
   }
+  // BU-36 (fix-bu36-1202): the sheet's own height changes without a
+  // redraw — typing in the word-search field filters tiles in place
+  // (applyCardSearch only flips display, no draw(), no
+  // placeSheetBtns), so a filtered sheet shrinks and the floating
+  // 盤面を見る / × keep their stale seat above the sheet's new top
+  // edge, over the pile band / S-zone (run31 077-search-opened.png;
+  // measured in the mirror pre-fix: 700h sheet 616→457px, button
+  // stranded 151px above the sheet top, 除外 0 cell covered
+  // 1044px²; 620h the same shape, 71px above). The header observer
+  // above only fires when the header grows, so the sheet gets its
+  // own observer: any box change re-seats the buttons into the
+  // sheet's top strip. placeSheetBtns is a no-op with no sheet open,
+  // and it only writes the buttons' own inline seats (never the
+  // sheet's size), so the observer cannot loop. Guarded: jsdom and
+  // old engines have no ResizeObserver.
+  if (window.ResizeObserver && $('sheet')) {
+    try {
+      const sheetRO = new ResizeObserver(() => { try { placeSheetBtns(); } catch (e) {} });
+      sheetRO.observe($('sheet'));
+    } catch (e) {}
+  }
   // BU-74: the chain tray's peek chip — the tray retreats, the
   // chip stays in its seat and reads 選択に戻る (the approved
   // mock's behaviour); the state rides on #chainui + #app.traypeek
