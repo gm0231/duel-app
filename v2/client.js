@@ -10581,7 +10581,16 @@ function gridSheet(o) {
     // re-applies the stored query. o.selected is never touched.
     const applySearch = () => applyCardSearch($('sheet'), searchQuery,
       [...$('sheet').querySelectorAll('[data-grid]')].map(el => ({ el, name: nameOf(o.cards[+el.dataset.grid], +el.dataset.grid) })));
-    wireCardSearch($('sheet'), (q) => { searchQuery = q; applySearch(); });
+    // BU-141 (fix-bu141-1202): typing filters the tiles in place
+    // with no draw(), so the #gridmore cue — sized at draw time by
+    // gridScrollCueUpdate — goes stale: filtering to 2 tiles leaves
+    // the 「▼ まだ下にカードがあります」 pill visible although
+    // nothing is below the fold (the BU-36 sheet observer does not
+    // cover this: it re-seats the floating buttons, not the cue,
+    // and only fires on a box change). Re-size the cue on every
+    // filter keystroke, right after the tiles flip; the reads force
+    // layout, so the measurements are current in the same handler.
+    wireCardSearch($('sheet'), (q) => { searchQuery = q; applySearch(); gridScrollCueUpdate(); });
     applySearch();
     cardSearchFocusRestore($('sheet'), searchWasFocused);
     // BU-100: the toggle opens the field (and focuses it);
