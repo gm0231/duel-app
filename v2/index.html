@@ -961,6 +961,37 @@
      the cue never shows for them. */
   .cand .fxline.canscroll{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 22px),transparent 100%);mask-image:linear-gradient(180deg,#000 calc(100% - 22px),transparent 100%);}
   .cand .fxline.canscroll.scrolled-end{-webkit-mask-image:none;mask-image:none;}
+  /* BU-142: the BU-134 fade alone cannot say "there is more"
+     when the visible cut lands on a sentence end ("。") — the
+     text reads complete and the fade is too weak a hint (run 33:
+     《死者蘇生》① ends "…特殊召喚する。" with the restriction
+     sentence below the fold). So a long effect gets an explicit
+     gold pill over its fxline — the same cue language as
+     #dockmore/#sheetmore — shown only while the fxline can
+     scroll and is not at its bottom (driven by
+     dockFxlineCueUpdate, .on). REDESIGN (probe, 2026-12-04):
+     the first version was an in-flow row (margin-top:4px) and
+     pushed the first candidate's 発動する 28px down at 620h
+     with 3 long candidates — its bottom 16px was cut by the
+     list edge (baseline probe: buttons at y432-480 fully
+     visible; with the row: y460-508). So the pill instead
+     OVERLAYS the fxline's bottom 24px (margin-top:-24px): zero
+     layout growth, the buttons stay exactly where they were.
+     What it covers is only the fxline's faded tail — the
+     sentence end it announces — never an operation button
+     (BU-136's rule is about covering buttons, not text).
+     Tapping the pill scrolls the fxline one page down (wired
+     in the dock draw, like the scroll listener); at the bottom
+     the pill hides. The pill is position:relative;z-index:1:
+     the fxline's mask makes a stacking context that would
+     otherwise paint its faded text over the pill (probe,
+     2026-12-04: the 3rd line showed through the pill).
+     in the dock draw, like the scroll listener); at the bottom
+     the pill hides. Short effects never overflow, so the pill
+     never shows for them. The fade stays as the in-text cue
+     under the pill. */
+  .cand .fxcue{display:none;margin:-24px 0 0;text-align:center;font-size:11px;color:var(--gold);background:#1d1811;border:1px solid var(--gold-dim);border-radius:6px;padding:3px 0;letter-spacing:.08em;cursor:pointer;position:relative;z-index:1;}
+  .cand .fxcue.on{display:block;}
   /* BU-28 (selection-clarity round): when a candidate's effect
      line is truncated, the guide to the full text is printed on
      the line itself (the candidate's 詳細 button floats the full

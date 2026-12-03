@@ -8227,11 +8227,23 @@ function chainbarCueUpdate() {
 // heights — the cue simply stays off there. Wired fresh on
 // every dock draw (draw() rebuilds the dock's innerHTML, so the
 // listeners die with the old nodes, like the click handlers).
+// BU-142: the BU-134 fade alone is not enough — when the visible cut
+// lands on a sentence end ("。") the text reads complete and
+// the fade is too weak a hint (run 33: 《死者蘇生》①). The
+// per-candidate pill (.fxcue, the fxline's next sibling) is
+// the explicit, readable cue: on while the fxline can scroll
+// and is not at its bottom, off at the bottom and for short
+// effects. It overlays the fxline's faded tail with a negative
+// top margin (zero layout growth — an in-flow row pushed the
+// first candidate's 発動する 28px down at 620h, probe
+// 2026-12-04). Same updater, same scroll listener.
 function dockFxlineCueUpdate() {
   document.querySelectorAll('#dock .cand .fxline').forEach((fx) => {
     const can = fx.scrollHeight > fx.clientHeight + 1;
     fx.classList.toggle('canscroll', can);
     fx.classList.toggle('scrolled-end', can && fx.scrollTop + fx.clientHeight >= fx.scrollHeight - 1);
+    const cue = fx.parentElement ? fx.parentElement.querySelector('.fxcue') : null;
+    if (cue) cue.classList.toggle('on', can && !(fx.scrollTop + fx.clientHeight >= fx.scrollHeight - 1));
   });
 }
 // BU-135 follow-up (2026-11-30): the candidate LIST itself scrolls
@@ -10110,7 +10122,17 @@ function uiChain(prompt, state) {
           // region with its own scroll (.cand .fxline), so a long
           // effect no longer stretches the candidate into a wall
           // of text; the whole body stays reachable right there.
-          (cfx && cfx.n ? '<div class="fxline">' + (cfx.act ? '発動：' : '効果' + CIRCLED_NUM[cfx.n - 1] + '：') + (cfx.body || '').replace(/\s+/g, ' ') + '</div>' : '') +
+          // BU-142: the fxline's own scroll cue is a gold pill
+          // over the text's faded tail (same cue language as
+          // #dockmore) — the BU-134 fade alone reads as the end
+          // when the cut lands on "。". It overlays with a
+          // negative top margin, so the candidate grows by 0px
+          // and the action row stays put (an in-flow row pushed
+          // 発動する 28px down at 620h — probe 2026-12-04).
+          // Rendered with the fxline, toggled by
+          // dockFxlineCueUpdate; tapping it scrolls the fxline
+          // (wired in the dock draw below).
+          (cfx && cfx.n ? '<div class="fxline">' + (cfx.act ? '発動：' : '効果' + CIRCLED_NUM[cfx.n - 1] + '：') + (cfx.body || '').replace(/\s+/g, ' ') + '</div><div class="fxcue">▼ 効果文の続きがあります</div>' : '') +
           // the actions are real buttons, one row: 発動する
           // (gold, the primary) + 詳細. A chain-dismissed
           // candidate cannot be activated (its box tap is inert
@@ -10270,8 +10292,17 @@ function uiChain(prompt, state) {
     // each fxline's scroll listener and set its initial state
     // (a long effect shows the bottom fade until scrolled to
     // the end; a short one never overflows, so no cue).
+    // BU-142: tapping the pill scrolls its own fxline one page
+    // down (the pill overlays the fxline's tail, so the tap must
+    // not fall through to the candidate box — that would answer
+    // the prompt; stopPropagation like [data-chainact]).
     $('dock').querySelectorAll('.cand .fxline').forEach((fx) => {
       fx.addEventListener('scroll', () => dockFxlineCueUpdate(), { passive: true });
+      const cue = fx.parentElement ? fx.parentElement.querySelector('.fxcue') : null;
+      if (cue) cue.addEventListener('click', (ev) => {
+        ev.stopPropagation(); playClick();
+        fx.scrollTop = Math.min(fx.scrollTop + fx.clientHeight, fx.scrollHeight);
+      });
     });
     dockFxlineCueUpdate();
     // fix-oldbu-1116 (BU-39): the dock is open now — re-render
