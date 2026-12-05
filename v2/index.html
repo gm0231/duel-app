@@ -839,6 +839,15 @@
   .gcard .loc .loc-num{flex:0 0 auto;font-weight:700;color:#ffe9a8;margin-left:1px;}
   .gcard.sel{box-shadow:0 0 0 2px var(--ok);}
   .btnrow{display:flex;gap:6px;margin-top:12px;position:sticky;bottom:0;background:#1d1811;z-index:2;padding-bottom:2px;}
+  /* BU-143 (2026-12-05): a sticky btnrow stops 12px above the sheet's
+     visible bottom edge because #sheet carries padding:12px — a cardtext
+     line straddling that edge showed its lower half below the button
+     (probe: 10-11px sliver at 620h), reading as a broken render.
+     Reach the row down to the sheet's visible bottom edge. Scoped to
+     non-flex sheets only: a flexsheet btnrow is position:relative, so
+     a bottom offset would shift it in flow (and its absolute #gridmore
+     cue with it) instead of sticking it. */
+  #sheet:not(.flexsheet) .btnrow{bottom:-12px;}
   .optbtn{display:block;width:100%;text-align:left;background:var(--panel2);color:var(--txt);border:1px solid var(--tile-edge);border-radius:6px;font-size:14px;padding:13px 12px;min-height:48px;margin:4px 0;cursor:pointer;}
   .optbtn.disabled{opacity:.45;cursor:default;border-style:dashed;}
   .optbtn .reason{display:block;font-size:12px;color:var(--txt-dim);margin-top:2px;}
