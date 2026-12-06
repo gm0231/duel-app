@@ -8213,6 +8213,7 @@ function handCueUpdate() {
 // position the bar had before the rebuild, so a manual swipe is
 // not yanked back. The cue is the hand's BU-78 fade pattern.
 let fxChainScrollSig = null; // chain signature the bar was last scrolled for
+let fxChainWide = null; // wide mode the bar was last laid out in (BU-145)
 function chainbarCueUpdate() {
   const cb = $('chainbar'); if (!cb) return;
   const more = cb.scrollWidth > cb.clientWidth + 1 && (cb.scrollLeft + cb.clientWidth < cb.scrollWidth - 1);
@@ -8272,8 +8273,22 @@ function chainbarScrollUpdate(state, savedScroll) {
     cb.addEventListener('scroll', () => chainbarCueUpdate(), { passive: true });
   }
   const sig = state.chain.map((l) => (l.code || '') + ':' + (l.solved ? 1 : 0) + ':' + (l.negated ? 1 : 0)).join('|') + '#' + (state.solvingLink || 0);
-  if (sig !== fxChainScrollSig) {
-    fxChainScrollSig = sig;
+  // BU-145: a 2-link chain is ~260-300px of content in a 238px bar,
+  // so the narrow bar always cut something — the CHAIN label at the
+  // left (scrolled off: "HAIN", run35 620) or link 2 at the right
+  // (cut under the phase button's edge, run35 700). When the content
+  // overflows the narrow bar AND no phase advance is on offer
+  // (phaseAction null — the phase button is disabled, so covering it
+  // costs no clickable control), widen the bar to the full row
+  // (.wide, right:0) so every link name reads at rest. Measure in
+  // narrow mode first (remove .wide, read widths), then toggle; the
+  // scroll target below is re-run when the mode changes, so a
+  // mode flip never leaves a stale scroll position behind.
+  cb.classList.remove('wide');
+  const wide = cb.scrollWidth > cb.clientWidth + 1 && !phaseAction;
+  cb.classList.toggle('wide', wide);
+  if (sig !== fxChainScrollSig || wide !== fxChainWide) {
+    fxChainScrollSig = sig; fxChainWide = wide;
     const t = cb.querySelector('.link.solving') || cb.querySelector('.link:last-child');
     if (t) {
       // chainpill-1116: need alone lands the target's right edge

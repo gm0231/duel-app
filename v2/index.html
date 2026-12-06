@@ -289,6 +289,15 @@
   #sheet .btnnote{flex:1 1 auto;text-align:center;font-size:12.5px;color:var(--txt-dim);padding:10px 4px;} /* layout-fix2 J1': the unselect footer when no button exists */
   #loghistbtn{flex:0 0 auto;height:46px;min-width:40px;font-size:12px;color:var(--gold);background:#241a0e;border:1px solid var(--gold-dim);border-radius:6px;padding:0 6px;cursor:pointer;}
   #chainbar{position:absolute;left:0;top:0;bottom:0;right:144px;display:flex;visibility:hidden;align-items:center;gap:4px;overflow-x:auto;padding:2px 6px;background:var(--panel);z-index:3;}
+  /* BU-145 (2026-12-06): when a chain is wider than the narrow bar
+     AND the phase button is disabled (no phase advance on offer),
+     the bar takes the full row (.wide, right:0) so every link name
+     reads at rest. The phase button is never covered while
+     clickable: the JS only widens when phaseAction is null (see
+     chainbarScrollUpdate). The bar already paints over menubtn /
+     hd-phase / 履歴 while on (measured 2026-12-06: 履歴's centre
+     hits a link chip); the wide mode newly covers only the
+     disabled phase button. */
   /* chainpill-1116: the bar used to anchor to #header (top:0;
      bottom:0 of the WHOLE header), so while a chain was up it
      painted opaque over row 2 as well — the persistent auto-pass
@@ -308,6 +317,7 @@
      mask (same pattern as the hand cue, BU-78) fades the right edge
      while more content waits there; the scroll position is kept
      across render() rebuilds (see chainbarScrollUpdate). */
+  #chainbar.wide{right:0;}
   #chainbar.canscroll{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 26px),rgba(0,0,0,.2));mask-image:linear-gradient(90deg,#000 calc(100% - 26px),rgba(0,0,0,.2));}
   #chainbar.on{visibility:visible;}
   #chainbar .chainlbl{flex:0 0 auto;font-size:10px;font-weight:700;color:#59d8f2;letter-spacing:.08em;}
@@ -1386,7 +1396,7 @@
   .fx-chainpop.solving .no{color:var(--gold);}
   /* chain bar upgrades (round B): CHAIN label, newest link forward,
      resolved links dim */
-  #chainbar .chainlbl{flex:0 0 auto;font-size:10px;font-weight:700;color:#59d8f2;border:1px solid #59d8f2;border-radius:10px;padding:2px 7px;background:#12222b;white-space:nowrap;}
+  #chainbar .chainlbl{flex:0 0 auto;font-size:10px;font-weight:700;color:#59d8f2;border:1px solid #59d8f2;border-radius:10px;padding:2px 7px;background:#12222b;white-space:nowrap;position:sticky;left:0;z-index:4;} /* BU-145: pinned — the bar's scroll used to push the label off the left edge ("HAIN", run35 620) or off entirely (link2 solving). Sticky keeps it at the bar's left edge; its own opaque background covers chips sliding under it. */
   /* redesign B (p2b): once a link has landed, the floating CHAIN
      word is absorbed into this label — gold text + a gold
      underline (the 2px bottom border is offset by 1px less bottom
