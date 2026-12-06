@@ -579,6 +579,14 @@ function deckDisplayName(k) {
   if (SAVED_DECKS[k]) return SAVED_DECKS[k].name;
   return { gg: 'ゲート・ガーディアン', superquant: '超量', elfennotes: 'エルフェンノーツ', whiteforest: '白き森', monarch: '帝王', lightsworn: 'ライトロード', fireking: '炎王', chaos: 'カオス', sixsam: '六武衆', inzektor: '甲虫装機', agents: '代行者', gladiator: '剣闘獣', cyber: 'サイバー流', junkdoppel: 'ジャンド', gadget: 'ガジェット' }[k] || 'MILLENNIUM PROPHECY';
 }
+// BU-147: the watch-mode final-LP line — two lines, one seat's LP
+// per line (see the resultSub assignment for why the one-liner
+// had to go). The '\n' renders via white-space:pre-line on
+// #resultSub. Pure: kept separate so the wrap rule is pinnable
+// without driving a duel to its end.
+function watchFinalLpText(myKey, opKey, myLp, opLp, over) {
+  return '最終LP ' + deckDisplayName(myKey) + ' ' + Math.max(0, myLp) + '\n' + deckDisplayName(opKey) + ' ' + Math.max(0, opLp) + over;
+}
 // deck choice flow (2026-11-08, user design): the deck page shows
 // only the current choice per side; changing it walks deck page ->
 // category page -> deck modal. The category split is data-driven:
@@ -4176,8 +4184,14 @@ function fxPhaseClearSeated() { // duel reset: no seated phase, no hairline
 }
 // BU-44: a phase banner must never paint over a decision UI or
 // the board's stat plates. Three guards, one seat:
-//  - seat: the label rides the LP band (the neutral strip between
-//    the fields), not 38% down the screen over the monster rows.
+//  - seat: the label rides JUST BELOW the LP band (BU-146) — its
+//    top edge sits flush on the band's bottom edge, so the band
+//    (both deck names, the LP labels, both numerals) is never
+//    covered. The plaque covers only the top of the player's own
+//    monster row (art + slot numbers); the ATK/DEF plates sit at
+//    the tiles' bottom edge, below the plaque, and stay readable.
+//    (Before: the BU-44 seat centred the plaque on the band and
+//    covered both deck names for the banner's 820 ms — BU-146.)
 //  - defer: if a decision UI is already open when the transition
 //    lands, the banner waits for it to close (cap ~2.6s, then it
 //    settles silently into the header readout, no banner).
@@ -4232,26 +4246,43 @@ function fxPhaseBanner(fam) {
   d.style.opacity = '0';
   layer.appendChild(d);
   fxBannerEl = d;
-  // BU-44 seat: centre the label on the LP band. The band's deck
-  // names are covered for the banner's 820 ms; the LP numerals
-  // ride the plates' right edge, clear of the glyphs, and the
-  // phase name seats into the header readout when it settles.
+  // BU-146 seat: the label rides just below the LP band — its
+  // top edge sits flush on the band's bottom edge, so the band
+  // (both deck names, the LP labels, both numerals) is never
+  // covered for the banner's 820 ms. The plaque covers only the
+  // top of the player's own monster row (art + slot numbers);
+  // the ATK/DEF plates sit at the tiles' bottom edge, below the
+  // plaque, and stay readable — and the seat stays near the
+  // screen's vertical centre, so the banner still reads as a
+  // centre announcement. (Before: the BU-44 seat centred the
+  // plaque on the band and covered both deck names — BU-146.
+  // There is no free vertical band anywhere on the board to move
+  // to instead: mirror-measured gaps between the bands are 0-3px
+  // at both heights, so any other seat covers a log row, a pile
+  // bar, a zone row, the preview, or the hand. The seat is
+  // flush, not gapped: a 2px gap put the 55px plaque 2px further
+  // down, shaving ~2px off the top of the ATK row at 620h; flush,
+  // the plaque ends 1px above the ATK glyphs and the deck-name
+  // glyphs end 7px above the band's bottom edge, so neither side
+  // is touched.)
   // No measurable band (jsdom) keeps the CSS seat.
   const lpR = $('lpband') ? fxRel($('lpband')) : null;
   const lpSeat = !!(lpR && lpR.h > 0);
-  if (lpSeat) d.style.top = Math.round(lpR.y + lpR.h / 2) + 'px';
+  if (lpSeat) d.style.top = Math.round(lpR.y + lpR.h) + 'px';
   // BU-88: the wide labels reach the LP numerals at the plates'
   // right edge and hide the leading digit (mirror-measured on the
   // round-3 build: メインフェイズ 1's plaque is 296px wide and
   // covers 20px of the 57px numeral — LP 8000 read as 3000;
-  // スタンバイフェイズ is 324px wide, 34px over). The seat stays
-  // the LP band's centre (BU-44); instead the label steps its
-  // font down until the plaque clears BOTH numerals with a 4px
-  // margin. Short labels never intersect and keep the full
-  // 23px — their look is untouched. The t=0 transform is applied
-  // up front so the measurement reads the seated geometry (the
-  // scene render rewrites the same formula every frame).
-  d.style.transform = lpSeat ? 'translateY(calc(-50% + 4px))' : 'translateY(4px)';
+  // スタンバイフェイズ is 324px wide, 34px over). The label steps
+  // its font down until the plaque clears BOTH numerals with a 4px
+  // margin. Kept as a guard after BU-146 moved the seat below
+  // the band, where the label never meets the numerals — the loop
+  // is a no-op there, but it still protects the numerals if the
+  // layout ever shifts. Short labels never intersect and keep the
+  // full 23px — their look is untouched. The t=0 transform is
+  // applied up front so the measurement reads the seated geometry
+  // (the scene render rewrites the same formula every frame).
+  d.style.transform = 'translateY(4px)';
   const lblEl = d.querySelector('.lbl');
   if (lblEl) {
     const lpEls = [$('oppLp'), $('myLp')].filter(Boolean);
@@ -4297,9 +4328,7 @@ function fxPhaseBanner(fam) {
       const inU = FXE.snap(fxSeg(t, 0, 160));
       const outU = FXE.inQuad(fxSeg(t, 700, 820));
       d.style.opacity = String(Math.min(inU, 1 - outU));
-      d.style.transform = lpSeat
-        ? 'translateY(calc(-50% + ' + ((1 - inU) * 4).toFixed(2) + 'px))'
-        : 'translateY(' + ((1 - inU) * 4).toFixed(2) + 'px)';
+      d.style.transform = 'translateY(' + ((1 - inU) * 4).toFixed(2) + 'px)';
       if (sweep) {
         const u = FXE.outCubic(fxSeg(t, 0, 650));
         sweep.style.transform = 'translateX(' + (-segW + travel * u).toFixed(1) + 'px)';
@@ -12444,8 +12473,21 @@ function wireSeg(id, apply) {
     $('resultDetail').textContent = 'ターン ' + stats.turns + ' で決着 ― ' + reason;
     const myLp = st.players[HP].lp, opLp = st.players[1 - HP].lp;
     const over = !won && myLp < 0 ? '（' + (-myLp) + ' の超過ダメージ）' : (won && opLp < 0 ? '（' + (-opLp) + ' の超過ダメージ）' : '');
+    // BU-147: in watch mode the final-LP line names both decks,
+    // and at 12px the one-liner wrapped with just the loser's "0"
+    // left on line 2 (run36 watch-03-end.png; run35 the same) — a
+    // lone digit on the second line reads as if either side could
+    // be 0. Split the two seats' readings onto two lines at the
+    // ― boundary (the break itself is the separator, so the ―
+    // goes); each line is one seat's LP and both fit (longest
+    // built-in names: MILLENNIUM PROPHECY / ゲート・ガーディアン
+    // + the overkill note, vs a 350px line). '\n' renders via
+    // white-space:pre-line on #resultSub (see index.html). The
+    // human-seat line ("最終LP 自分 0 ― 相手 8000") fits on one
+    // line and is unchanged. The overkill note keeps its old
+    // place (end of the string = end of line 2).
     $('resultSub').textContent = watchModeOn
-      ? '最終LP ' + deckDisplayName(myDeckKey) + ' ' + Math.max(0, myLp) + ' ― ' + deckDisplayName(opDeckKey) + ' ' + Math.max(0, opLp) + over
+      ? watchFinalLpText(myDeckKey, opDeckKey, myLp, opLp, over)
       : '最終LP 自分 ' + Math.max(0, myLp) + ' ― 相手 ' + Math.max(0, opLp) + over;
     $('result').style.display = 'flex';
     // V4-4: the result stands with a snap, sinking 10 px into place;
