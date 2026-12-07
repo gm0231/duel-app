@@ -4264,7 +4264,11 @@ function fxPhaseBanner(fam) {
   // down, shaving ~2px off the top of the ATK row at 620h; flush,
   // the plaque ends 1px above the ATK glyphs and the deck-name
   // glyphs end 7px above the band's bottom edge, so neither side
-  // is touched.)
+  // is touched. The birth computation is only the starting seat:
+  // the scene render re-asserts top = band bottom every frame
+  // (BU-148) — the band moves mid-banner as the board re-flows,
+  // and a one-shot seat strands the plaque below the band or
+  // rides it up over the band.)
   // No measurable band (jsdom) keeps the CSS seat.
   const lpR = $('lpband') ? fxRel($('lpband')) : null;
   const lpSeat = !!(lpR && lpR.h > 0);
@@ -4329,6 +4333,32 @@ function fxPhaseBanner(fam) {
       const outU = FXE.inQuad(fxSeg(t, 700, 820));
       d.style.opacity = String(Math.min(inU, 1 - outU));
       d.style.transform = 'translateY(' + ((1 - inU) * 4).toFixed(2) + 'px)';
+      // BU-148: the LP band moves during the banner's 820 ms — the
+      // board re-flows as the header log wraps, the autopass chip
+      // toggles, or field rows fill — so the seat is re-read from
+      // the live band rect every frame instead of once at birth.
+      // Run37 measured the one-shot seat stranding the plaque
+      // 59-74px below the band, and riding 22px up over it, when
+      // the band moved mid-banner. The seat stays flush (top =
+      // band bottom) for the whole span, so the band is never
+      // covered and the plaque never sinks into the monster row.
+      // No band, or an unmeasurable one, keeps the birth seat.
+      // Two guards: (a) a new bottom is only seated after it is
+      // confirmed on 2 consecutive frames — a header reflow can
+      // make the band dip and return within one frame (battle
+      // phase log churn), and chasing that dip seats the banner
+      // 16px into the band for the one frame before the scene is
+      // cut by the opening decision UI; (b) ceil, not round, so
+      // the seated top never sits a sub-pixel above the band's
+      // bottom edge (the birth seat rounds; the ≤1px step on the
+      // first follow frame is invisible).
+      const lpLive = $('lpband') ? fxRel($('lpband')) : null;
+      if (lpLive && lpLive.h > 0) {
+        const b = Math.ceil(lpLive.y + lpLive.h);
+        if (b === d._bu148LpBottom) d._bu148LpCount = (d._bu148LpCount || 0) + 1;
+        else { d._bu148LpBottom = b; d._bu148LpCount = 1; }
+        if (d._bu148LpCount >= 2) d.style.top = b + 'px';
+      }
       if (sweep) {
         const u = FXE.outCubic(fxSeg(t, 0, 650));
         sweep.style.transform = 'translateX(' + (-segW + travel * u).toFixed(1) + 'px)';
