@@ -1290,12 +1290,14 @@
      ~2.4 s (residual light) while the counter counts underneath
      it. All paint is static here — the FX layer only animates
      transform/opacity via WAAPI. */
-  .fx3-lpchip{transform:translate(-50%,-100%);font-size:14px;font-weight:800;letter-spacing:.04em;color:#ffe9a8;background:linear-gradient(160deg,#3a2f1d,#241c0e);border:1.5px solid #c9a227;border-radius:10px;padding:2px 9px;box-shadow:0 2px 8px rgba(0,0,0,.6),0 0 12px rgba(201,162,39,.35),inset 0 1px 0 rgba(255,233,168,.35);text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap;}
-  /* the chip anchors at the plate's bottom interior edge and
-     opens DOWNWARD into the board (redesign A / F2 lineage): the
-     opponent's plate used to sit at the very top of the screen,
-     and the rule outlives the move — downward never clips. */
-  .fx3-lpchip--down{transform:translate(-50%,0);}
+  .fx3-lpchip{transform:translate(-50%,-50%);font-size:14px;line-height:1;font-weight:800;letter-spacing:.04em;color:#ffe9a8;background:linear-gradient(160deg,#3a2f1d,#241c0e);border:1.5px solid #c9a227;border-radius:10px;padding:2px 9px;box-shadow:0 2px 8px rgba(0,0,0,.6),0 0 12px rgba(201,162,39,.35),inset 0 1px 0 rgba(255,233,168,.35);text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap;}
+  /* the chip seats INSIDE its own plate (BU-149), in the empty
+     field left of the LP digits — the same anchor the damage
+     numeral uses — and follows the plate while it lives. The old
+     seat anchored at the payer's digit element and opened
+     DOWNWARD; for the upper plate that covered the lower seat's
+     digits for the chip's whole life (run38 700 t=103). */
+  .fx3-lpchip--inplate{transform:translate(-50%,-50%);}
   .fx3-lpchip--pay{color:#ffe9a8;border-color:#c9a227;}
   /* Redesign C (proto 案3 / p3a/p3b): the battle-destruction
      result chip — an engraved stone tablet reading 破壊 that

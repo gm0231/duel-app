@@ -5902,34 +5902,73 @@ function fxLpCount(con, to, startAtFx, opts) {
 // at the LP plate — paid by choice — and NEVER the ± numeral
 // grammar, so "paid" and "was dealt" never read the same. The
 // chip lingers (residual light, ~2.4 s) while fxLpCount counts
-// the counter monotonically underneath it. The chip anchors at
-// the plate's bottom interior and drifts down (the redesign-A
-// anti-clip rule: downward never clips, whichever seat).
-// `stack` offsets a second chip in the same batch so chips never
-// overlap. Animation is WAAPI transform/opacity only; all glow
-// is static CSS paint.
+// the counter monotonically underneath it.
+// BU-149 (2026-12-09): the chip seats INSIDE its own plate, in
+// the same empty field the damage numeral uses — right edge at the
+// plate's right edge minus 100px, vertically centred — and its
+// drift is clamped to the plate's slack, so it never crosses the
+// plate's edge onto the other seat's LP digits. (The old seat
+// anchored at the payer's digit element and drifted 6px down; for
+// the upper plate that covered the lower seat's digits for the
+// chip's whole life — run38 700 t=103. The redesign-A "downward
+// never clips" rule assumed the space below the digits was free;
+// below the upper plate's digits is the lower plate's digit row.)
+// `stack` steps a second chip in the same batch LEFT, so stacked
+// chips never overlap and never leave the plate. The chip also
+// FOLLOWS its plate (scene render, BU-148 pattern): the band
+// moves during the chip's 2.4 s life, and a statically seated
+// chip strands in the other plate's empty field (live probe 620h
+// ep2: the band moved 20px mid-chip, the chip ended 21.5px
+// outside its own plate, reading as the other seat's payment).
+// Animation is WAAPI transform/opacity only; all glow is static
+// CSS paint.
 function fxLpChip(con, chip, amount, stack) {
-  const el = fxLpEl(con); if (!el) return null;
-  const r = fxRel(el); if (!r) return null;
+  const plate = fxLpPlate(con); if (!plate) return null;
+  const r = fxRel(plate); if (!r) return null;
   const layer = fxLayerEl(); if (!layer) return null;
-  const down = true;
   const idx = stack || 0;
   const d = document.createElement('div');
-  d.className = 'fx fx3-lpchip fx3-lpchip--' + chip + (down ? ' fx3-lpchip--down' : '');
-  d.dataset.direction = down ? 'down' : 'up';
+  d.className = 'fx fx3-lpchip fx3-lpchip--' + chip + ' fx3-lpchip--inplate';
+  d.dataset.direction = 'inplate';
   d.dataset.lpKind = chip;
   d.textContent = '−' + amount;
-  d.style.left = r.cx + 'px';
-  d.style.top = (down ? (r.y + r.h - 3 + idx * 24) : (r.y - 2 - idx * 24)) + 'px';
+  const rightEdge = r.x + r.w - 100;
+  d.style.left = rightEdge + 'px';
+  d.style.top = (r.y + r.h / 2) + 'px';
   layer.appendChild(d);
   // keep the whole chip on screen: the LP plate hugs the screen
   // edge, so a wide chip centered on it bleeds off the side
   // (measured: a -1500 pay chip started at x=-7). Guarded so the
   // zero-geometry test environment skips the clamp.
   const appW = $('app').getBoundingClientRect().width, halfW = d.offsetWidth / 2;
-  if (appW > 0 && halfW > 0) d.style.left = Math.max(halfW + 2, Math.min(r.cx, appW - halfW - 2)) + 'px';
-  const drift = down ? 6 : -6;
-  const base = down ? 'translate(-50%,0)' : 'translate(-50%,-100%)';
+  let cx = rightEdge - halfW - idx * (d.offsetWidth + 8);
+  if (appW > 0 && halfW > 0) cx = Math.max(halfW + 2, Math.min(cx, appW - halfW - 2));
+  d.style.left = cx + 'px';
+  // BU-149 follow: the band moves during the chip's 2.4 s life
+  // (BU-148: header reflow, field rows filling), and a statically
+  // seated chip strands in the other plate's empty field — live
+  // probe 620h ep2: the band moved 20px mid-chip and the chip
+  // ended 21.5px outside its own plate, reading as the other
+  // seat's payment. Re-seat from the live plate rect every frame,
+  // the same follow the phase banner uses (BU-148). The WAAPI
+  // animation owns transform/opacity; this scene owns left/top.
+  fxAddScene({ kind: 'lpchip', dur: 2400, render() {
+    if (!d.isConnected) return;
+    const pr = fxRel(fxLpPlate(con)); if (!pr) return;
+    const rEdge = pr.x + pr.w - 100;
+    const hw = d.offsetWidth / 2;
+    let cx2 = rEdge - hw - idx * (d.offsetWidth + 8);
+    const aw = $('app').getBoundingClientRect().width;
+    if (aw > 0 && hw > 0) cx2 = Math.max(hw + 2, Math.min(cx2, aw - hw - 2));
+    d.style.left = cx2 + 'px';
+    d.style.top = (pr.y + pr.h / 2) + 'px';
+  } });
+  // Drift stays inside the plate: the chip is ~21px tall
+  // (line-height:1) and the plate ~24px, so the old 6px downward
+  // drift is clamped to the slack, and the chip never crosses the
+  // plate's edge into the other seat's digit row.
+  const drift = Math.max(0, Math.min(6, (r.h - d.offsetHeight) / 2));
+  const base = 'translate(-50%,-50%)';
   fxAnim(d, [
     { transform: base + ' translateY(0px)', opacity: 0 },
     { transform: base + ' translateY(' + (drift * 0.4) + 'px)', opacity: 1, offset: 0.08 },
@@ -7909,7 +7948,7 @@ function fxRoundBEvents(evs, prev, cur, diff) {
         const cutD = Math.min(dmgAmt, excess); dmgAmt -= cutD; excess -= cutD;
         payAmt -= excess;
       }
-      if (payAmt > 0) { fxLpChip(p, 'pay', payAmt, 0); fxRecord('lpchip', { player: p, chip: 'pay', amount: payAmt, signed: -payAmt, variant: 'pay', down: true }); }
+      if (payAmt > 0) { fxLpChip(p, 'pay', payAmt, 0); fxRecord('lpchip', { player: p, chip: 'pay', amount: payAmt, signed: -payAmt, variant: 'pay', down: false }); } // BU-149: the chip seats in-plate now, it no longer drifts down below the payer's digits
       if (dmgAmt > 0 && !lethal) { num = { amount: dmgAmt, heal: false }; fxRecord('dmgnum', { player: p, amount: dmgAmt, tier: fxDmgTier(dmgAmt), battle: false }); }
     } else if (delta > 0 && !finisherOwns) {
       num = { amount: delta, heal: true };
