@@ -17,7 +17,7 @@ let pendingTap = null;      // triage-#2: a board tap buffered during the no-pro
 let phaseAction = null;     // {label, bytes} for the phase button
 let menuActions = [];       // extra idle actions (hand shuffle)
 let placeCtx = null;        // active SELECT_PLACE/DISFIELD interaction
-let lastPlaceCard = null;   // {key, code} of a just-chosen summon/set action
+let lastPlaceCard = null;   // {key, code, kind} of a just-chosen summon/set ('summon') or hand spell/trap activation ('activate') — BU-53: names the SELECT_PLACE banner
 let lastPlaceSel = null;    // BU-21: {con, loc, seq} of the placement answer just sent (position sheet names it)
 let pendingAttacker = null; // {code} of a just-chosen 攻撃 action (BATTLECMD)
 let promptAttacker = null;  // pendingAttacker, bound to the prompt it preceded
@@ -8316,6 +8316,18 @@ function chainbarCueUpdate() {
   const cb = $('chainbar'); if (!cb) return;
   const more = cb.scrollWidth > cb.clientWidth + 1 && (cb.scrollLeft + cb.clientWidth < cb.scrollWidth - 1);
   cb.classList.toggle('canscroll', !!more);
+  // BU-150: the right fade above only ever cued links hidden on
+  // the RIGHT. Once the bar auto-scrolls to a late solving link
+  // (run40 620 t=299: 6 links, 4-6 shown), links 1-3 sit hidden
+  // on the left with no sign but a chip sliver peeking through
+  // the bar's left padding strip beside the sticky label. The
+  // left cue rides ON the sticky label (a ◀ that lights while
+  // scrollLeft > 1 — see .moreleft in index.html): a mask fade
+  // like the right side's would fade the label itself, since
+  // the label lives inside the scroller. Fired from the same
+  // scroll listener and from chainbarScrollUpdate's tail, so
+  // auto-scroll and manual swipe both keep it honest.
+  cb.classList.toggle('moreleft', cb.scrollLeft > 1);
 }
 // BU-134: the dock candidate's effect text scrolls inside a
 // 97px frame, but a cut-off tail reads as the end of the text
@@ -9493,6 +9505,29 @@ function fxPromptLink(prompt, state) {
     }
   } catch (e) {}
 }
+// BU-53: which prompts may arrive between choosing a summon/set
+// or a hand spell/trap activation and its SELECT_PLACE without
+// killing the place banner's card name. The placement questions
+// themselves always keep it. A SUMMON marker also survives the
+// procedure's own intermediate selections — tribute
+// (SELECT_TRIBUTE: run38 700 t=98, 邪帝ガイウス placed nameless
+// because the tribute question cleared the marker) and
+// materials (SELECT_CARD / SELECT_UNSELECT_CARD for fusion /
+// synchro / xyz) — because the place that follows is that same
+// monster's. An ACTIVATE marker does NOT survive a card
+// selection: a hand spell's own placement comes first, so a
+// SELECT_CARD in between means the place after it belongs to
+// something the effect brings out (《死者蘇生》 reviving a
+// monster), and naming the spell there would be a wrong name —
+// worse than no name. Cancelling out of tribute/materials
+// returns to an idle prompt, which clears the marker here, so
+// no stale name can reach an unrelated placement.
+function placeMarkerSurvives(promptName, marker) {
+  if (promptName === 'SELECT_PLACE' || promptName === 'SELECT_DISFIELD' || promptName === 'SELECT_POSITION') return true;
+  if (marker && marker.kind === 'summon' &&
+      (promptName === 'SELECT_TRIBUTE' || promptName === 'SELECT_CARD' || promptName === 'SELECT_UNSELECT_CARD')) return true;
+  return false;
+}
 function dispatchPrompt(prompt, state) {
   // fx-ui round 3 (G1): re-assert the no-stale-detail invariant at
   // the moment of dispatch. uiAnswer already closed the pop and any
@@ -9501,7 +9536,7 @@ function dispatchPrompt(prompt, state) {
   // does in that window may leave a detail pop floating over the
   // prompt that is about to render.
   closeInfoPop();
-  if (prompt.name !== 'SELECT_PLACE' && prompt.name !== 'SELECT_DISFIELD' && prompt.name !== 'SELECT_POSITION') lastPlaceCard = null;
+  if (!placeMarkerSurvives(prompt.name, lastPlaceCard)) lastPlaceCard = null;
   // BU-21: the recorded placement survives exactly one step — the
   // SELECT_POSITION that directly follows the place answer. Any
   // other prompt in between means the position question belongs
@@ -9739,13 +9774,13 @@ function openActionSheet(key) {
   idleSheetKey = (currentPrompt && currentPrompt.prompt && isIdlePromptName(currentPrompt.prompt.name)) ? key : null;
   $('sheet').querySelectorAll('[data-action-idx]').forEach(b => b.addEventListener('click', () => {
     const a = acts[+b.dataset.actionIdx];
-    if (a.label === '通常召喚' || a.label === '特殊召喚' || a.label === 'モンスターをセット' || a.label === '魔法・罠をセット') lastPlaceCard = { key, code: a.code };
+    if (a.label === '通常召喚' || a.label === '特殊召喚' || a.label === 'モンスターをセット' || a.label === '魔法・罠をセット') lastPlaceCard = { key, code: a.code, kind: 'summon' };
     // BU-53: activating a spell/trap FROM THE HAND is always
     // followed by that card's own SELECT_PLACE, so the place
     // banner can name it exactly like a summon/set does. A hand
     // MONSTER's activation is excluded on purpose: the place it
     // may ask for belongs to whatever it summons, not to itself.
-    if (a.activate && loc === E.LOC.HAND && a.code != null) { const d = cardData(a.code); if (d && (d.type & 0x6)) lastPlaceCard = { key, code: a.code }; }
+    if (a.activate && loc === E.LOC.HAND && a.code != null) { const d = cardData(a.code); if (d && (d.type & 0x6)) lastPlaceCard = { key, code: a.code, kind: 'activate' }; }
     if (a.label === '攻撃') pendingAttacker = { code: a.code };
     playClick(); finishPrompt(a.bytes);
   }));
@@ -10325,16 +10360,27 @@ function uiChain(prompt, state) {
     const isFirstDraw = firstDraw; // fix-oldbu-1116 (BU-39): the dock-open render below runs once
     if (firstDraw) closeInfoPop(); // BU-95: a detail opened from the TRAY's cause row must not survive into the dock stage — it floated above the dock (z55 over z40) and covered the context line (22,106 px2) and the 盤面を見る button (5,772 px2). Gated on firstDraw: a detail opened FROM the dock (R-SEL-1) only exists after the first draw, so it is untouched.
     firstDraw = false;
+    // BU-53: activating a spell/trap FROM THE HAND through the
+    // dock is followed by that card's own SELECT_PLACE exactly
+    // like the action-sheet path — record the marker there too,
+    // or the place banner comes up nameless (run38: 月の書 /
+    // 死者蘇生 / 帝王の烈旋 from the dock; run40 reproduced it
+    // twice more). Same exclusions as the sheet: hand monsters
+    // and field/graveyard activations place nothing of their own.
+    const markDockPlace = (e) => {
+      if (e && e.loc === E.LOC.HAND && e.code != null) { const d = cardData(e.code); if (d && (d.type & 0x6)) lastPlaceCard = { key: e.con + ':' + e.loc + ':' + e.seq, code: e.code, kind: 'activate' }; }
+    };
     $('dock').querySelectorAll('[data-chain]').forEach(c => c.addEventListener('click', (ev) => {
       if (ev.target.dataset.dismiss != null || ev.target.dataset.dueldismiss != null || ev.target.dataset.info != null || ev.target.dataset.chainact != null) return;
       if (dismissedChains.has(chainKey(prompt.entries[+c.dataset.chain]))) return; // chain-dismissed: un-dismiss via × first
+      markDockPlace(prompt.entries[+c.dataset.chain]);
       playClick(); finishPrompt(E.i32resp(+c.dataset.chain));
     }));
     // F3: the explicit 発動する button answers with exactly the
     // box tap's bytes; stopPropagation keeps the box handler from
     // answering twice.
     $('dock').querySelectorAll('[data-chainact]').forEach(b => b.addEventListener('click', (ev) => {
-      ev.stopPropagation(); playClick(); finishPrompt(E.i32resp(+b.dataset.chainact));
+      ev.stopPropagation(); markDockPlace(prompt.entries[+b.dataset.chainact]); playClick(); finishPrompt(E.i32resp(+b.dataset.chainact));
     }));
     // R-SEL-1: reading a candidate never answers the prompt —
     // the detail floats over the dock and closes back onto it.
@@ -10492,6 +10538,15 @@ function uiPlace(prompt, state) {
     // the banner must say so BEFORE the tap, not after.
     if (lastPlaceCard) title = '《' + cardName(lastPlaceCard.code) + '》を置く場所をタップしてください。タップした場所にそのまま置かれます（選び直せません）';
     else title = contextText(prompt) + '置く場所をタップしてください。タップした場所にそのまま置かれます（選び直せません）';
+    // BU-53: the preview band must agree with the banner. The
+    // action-sheet path already previewed the chosen card, but
+    // the dock path never touched the preview, so during a dock
+    // activation's placement the band still showed whatever was
+    // tapped before — a different card from the one being
+    // placed (run39). Sync it to the placing card whenever the
+    // identity is certain; when it is not, leave the band alone
+    // rather than guess.
+    if (lastPlaceCard) { const con0 = parseInt(String(lastPlaceCard.key || '').split(':')[0], 10); setPreview(lastPlaceCard.code, { con: Number.isNaN(con0) ? HP : con0 }); }
   } else {
     title = contextText(prompt) + '無効にするゾーンをタップしてください。タップしたゾーンはそのまま無効になります（選び直せません）';
   }
@@ -10509,7 +10564,7 @@ function uiPlace(prompt, state) {
   }
   h.className = 'on';
   renderPlaceHint();
-  render(state);
+  if (renderableState(state)) render(state); // stub-DOM rigs drive uiPlace without a duel state (uiChain pattern)
 }
 
 // ---- position ----
@@ -11090,6 +11145,16 @@ window.__unselect = { open: (prompt) => uiUnselect(prompt, null) };
 // J4' trigger labels can be asserted in a real browser without
 // waiting for a live duel to deal the exact timing.
 window.__chain = { open: (prompt, state) => uiChain(prompt, state) };
+// Test surface (BU-150): drive the chain bar's scroll/cue updater
+// against synthetic chain states in a real browser, so the label
+// seat, the left cue and the right fade can be measured at 4-6
+// links without waiting for a live duel to stack that deep.
+window.__chainbar = { scrollUpdate: chainbarScrollUpdate, cueUpdate: chainbarCueUpdate };
+// Test surface (BU-53): open the place prompt against the live
+// duel state and read the place marker, so a dock activation ->
+// SELECT_PLACE sequence can be driven deterministically; the
+// survival rule is pinned as a pure function.
+window.__place = { open: (prompt) => uiPlace(prompt, duelState), marker: () => lastPlaceCard, setMarker: (m) => { lastPlaceCard = m; }, survives: placeMarkerSurvives };
 // Test surface: render the SELECT_CARD grid sheet for a synthetic
 // prompt (same seam as __unselect), for test-facedown-select.js.
 window.__select = { open: (prompt) => uiSelectCards(prompt, null) };
