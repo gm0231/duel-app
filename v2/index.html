@@ -1398,7 +1398,17 @@
   .fx-chainpop.solving .no{color:var(--gold);}
   /* chain bar upgrades (round B): CHAIN label, newest link forward,
      resolved links dim */
-  #chainbar .chainlbl{flex:0 0 auto;font-size:10px;font-weight:700;color:#59d8f2;border:1px solid #59d8f2;border-radius:10px;padding:2px 7px;background:#12222b;white-space:nowrap;position:sticky;left:0;z-index:4;} /* BU-145: pinned — the bar's scroll used to push the label off the left edge ("HAIN", run35 620) or off entirely (link2 solving). Sticky keeps it at the bar's left edge; its own opaque background covers chips sliding under it. */
+  #chainbar .chainlbl{flex:0 0 auto;font-size:10px;font-weight:700;color:#59d8f2;border:1px solid #59d8f2;border-radius:10px;padding:2px 7px;background:#12222b;white-space:nowrap;position:sticky;left:0;z-index:4;box-shadow:-10px 0 0 2px var(--panel);} /* BU-145: pinned — the bar's scroll used to push the label off the left edge ("HAIN", run35 620) or off entirely (link2 solving). Sticky keeps it at the bar's left edge; its own opaque background covers chips sliding under it. BU-150: the sticky seat is inset by the bar's 6px left padding, so a scrolled chip still peeked through that padding strip as a cut sliver left of the label (run40 620 t=299). The panel-coloured shadow is a curtain over that strip — invisible at rest (panel on panel), covering the sliver once scrolled. */
+  /* BU-150: links hidden on the LEFT get their cue on the sticky
+     label itself — a ◀ that lights while the bar is scrolled
+     right (.moreleft, toggled by chainbarCueUpdate). The space
+     is always reserved (opacity, not display) so the label's
+     width — and with it every chip's seat and the wide-mode
+     measurement — never changes when the cue flips. A mask fade
+     like the right edge's (.canscroll) cannot serve here: the
+     mask covers the whole bar, label included. */
+  #chainbar .chainlbl::before{content:'◀ ';opacity:0;}
+  #chainbar.moreleft .chainlbl::before{opacity:1;}
   /* redesign B (p2b): once a link has landed, the floating CHAIN
      word is absorbed into this label — gold text + a gold
      underline (the 2px bottom border is offset by 1px less bottom
