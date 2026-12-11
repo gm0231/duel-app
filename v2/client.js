@@ -17,7 +17,7 @@ let pendingTap = null;      // triage-#2: a board tap buffered during the no-pro
 let phaseAction = null;     // {label, bytes} for the phase button
 let menuActions = [];       // extra idle actions (hand shuffle)
 let placeCtx = null;        // active SELECT_PLACE/DISFIELD interaction
-let lastPlaceCard = null;   // {key, code, kind} of a just-chosen summon/set ('summon') or hand spell/trap activation ('activate') — BU-53: names the SELECT_PLACE banner
+let lastPlaceCard = null;   // {key, code, kind} of a just-chosen summon/set ('summon'), hand spell/trap activation ('activate'), or effect-chosen card to place ('effect', BU-151) — BU-53: names the SELECT_PLACE banner
 let lastPlaceSel = null;    // BU-21: {con, loc, seq} of the placement answer just sent (position sheet names it)
 let pendingAttacker = null; // {code} of a just-chosen 攻撃 action (BATTLECMD)
 let promptAttacker = null;  // pendingAttacker, bound to the prompt it preceded
@@ -9522,6 +9522,13 @@ function fxPromptLink(prompt, state) {
 // worse than no name. Cancelling out of tribute/materials
 // returns to an idle prompt, which clears the marker here, so
 // no stale name can reach an unrelated placement.
+// BU-151: an EFFECT marker (recorded when a grid selection whose
+// declared purpose is to summon/set/field the chosen card is
+// confirmed — see PLACE_SELECT_HINTS) names the card the effect
+// is about to place. It is recorded after that selection's own
+// dispatch, so only the placement questions may follow it; any
+// other prompt in between means the place belongs to something
+// else, and the marker dies here rather than misname it.
 function placeMarkerSurvives(promptName, marker) {
   if (promptName === 'SELECT_PLACE' || promptName === 'SELECT_DISFIELD' || promptName === 'SELECT_POSITION') return true;
   if (marker && marker.kind === 'summon' &&
@@ -10536,7 +10543,13 @@ function uiPlace(prompt, state) {
     // the asking effect in the context form (never a guess).
     // W-05: a tap here is an immediate, unchangeable commitment —
     // the banner must say so BEFORE the tap, not after.
-    if (lastPlaceCard) title = '《' + cardName(lastPlaceCard.code) + '》を置く場所をタップしてください。タップした場所にそのまま置かれます（選び直せません）';
+    // BU-151: an effect placement names both — the asking effect
+    // (context form) AND the card being placed. Source alone
+    // read as if the source itself were being placed, and the
+    // card chosen a step earlier appeared nowhere (run41).
+    if (lastPlaceCard && lastPlaceCard.kind === 'effect')
+      title = contextText(prompt) + '《' + cardName(lastPlaceCard.code) + '》を置く場所をタップしてください。タップした場所にそのまま置かれます（選び直せません）';
+    else if (lastPlaceCard) title = '《' + cardName(lastPlaceCard.code) + '》を置く場所をタップしてください。タップした場所にそのまま置かれます（選び直せません）';
     else title = contextText(prompt) + '置く場所をタップしてください。タップした場所にそのまま置かれます（選び直せません）';
     // BU-53: the preview band must agree with the banner. The
     // action-sheet path already previewed the chosen card, but
@@ -10902,6 +10915,22 @@ function selectPurposeText(prompt) {
   if (!prompt) return null;
   return selectHintPurpose(prompt.selectHint);
 }
+// BU-151: the HINTMSG purposes whose chosen card is the very card
+// the effect then asks a place for — summon / special summon /
+// set / to-field. When a grid selection declares one of these
+// and exactly one visible card is confirmed, that card's identity
+// is certain, so it is recorded as the place marker and the
+// SELECT_PLACE banner can name BOTH the asking effect and the
+// card being placed (run41: 「賢瑞官カルダーン」の効果：置く場所…
+// named only the source, and read as if カルダーン itself were
+// being placed; the 墓守の罠 chosen a step earlier appeared
+// nowhere on screen). Every other purpose (target, destroy,
+// equip, materials, …), a multi-card selection (the core's place
+// order is not the selection order), a hidden candidate (naming
+// it would leak what the grid deliberately masked), or no hint
+// at all proves nothing — no marker, and the banner keeps the
+// source-only wording rather than guess.
+const PLACE_SELECT_HINTS = new Set([508, 509, 510, 527]); // HINTMSG_SUMMON / SPSUMMON / SET / TOFIELD
 function uiSelectCards(prompt, state) {
   const isTrib = prompt.name === 'SELECT_TRIBUTE';
   const atk = !isTrib && promptAttacker ? promptAttacker : null;
@@ -10939,7 +10968,18 @@ function uiSelectCards(prompt, state) {
       if (selected.has(i)) selected.delete(i);
       else { if (!isTrib && selected.size >= prompt.max) return 'max'; selected.add(i); }
     },
-    onConfirm: (idx) => finishPrompt(E.cardsResp(idx)),
+    onConfirm: (idx) => {
+      // BU-151: record the card an effect is about to place (see
+      // PLACE_SELECT_HINTS). Tribute / attack-target / hand-limit
+      // selections never place the chosen card, so they are out
+      // even before the hint is consulted.
+      if (!isTrib && !atk && !isHandLimit && idx.length === 1 && PLACE_SELECT_HINTS.has(prompt.selectHint)) {
+        const c = prompt.cards[idx[0]];
+        if (c && c.code != null && !selCardHidden(c, prompt))
+          lastPlaceCard = { key: c.con + ':' + c.loc + ':' + c.seq, code: c.code, kind: 'effect' };
+      }
+      finishPrompt(E.cardsResp(idx));
+    },
   });
 }
 function uiUnselect(prompt, state) {
