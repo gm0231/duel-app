@@ -78,20 +78,25 @@ T.setFXMAP(fxmap);
 // pin is STRICTER than the old one: neither line may be a single
 // word — line 1 carries my deck + the turn, line 2 the whole
 // opponent entry.
-ok(clientSrc.includes("el.innerHTML = nbHTML(line1) + '<br>' + nbHTML(line2);"),
-  'F47a: the summary splits my-line (deck + turn) and opponent-line with a <br>');
+// fix-bu47-1213: the <br> text lines became flex rows (only the
+// deck name shrinks) after a long saved name orphaned the turn
+// phrase again; intent unchanged, structure re-pinned here and
+// in test-fixbu47.js.
+ok(clientSrc.includes("'<span class=\"dsum-line\"><span class=\"dsum-fix\">自分：</span>'") &&
+   clientSrc.includes("'<span class=\"dsum-fix\"> ／ ' + turn + '</span></span>'"),
+  'F47a: the summary is two flex lines, turn fixed on my line');
 ok(clientSrc.includes('while (el.scrollHeight > 38 && fs > 10.5)'),
   'F47d: the shrink-to-fit loop is retargeted to two lines (38px)');
 {
   T.setDecks('ishizu', 'gg', 'first');
   T.updateDeckSum();
   const el = T.decksumEl();
-  const parts = el.innerHTML.split('<br>');
+  const parts = el.innerHTML.split('<span class="dsum-line').slice(1);
   ok(parts.length === 2, 'F47b: the summary has exactly two lines (got ' + parts.length + ')');
   const strip = (s) => s.replace(/<[^>]+>/g, '');
   ok(strip(parts[0]).includes('MILLENNIUM PROPHECY') && strip(parts[0]).includes('先攻') && !strip(parts[0]).trimEnd().endsWith('／'),
     'F47b: line 1 carries my deck AND the turn, no dangling ／');
-  ok(strip(parts[1]).trim() === '相手：ゲート・ガーディアン',
+  ok(strip(parts[1]).replace(/^\">/, '').trim() === '相手：ゲート・ガーディアン',
     'F47b: line 2 is the whole opponent entry, not a lone word (got ' + JSON.stringify(parts[1]) + ')');
   // the stub DOM does not sync innerHTML -> textContent (a real
   // DOM does); strip the tags to read the text instead
@@ -102,14 +107,14 @@ ok(clientSrc.includes('while (el.scrollHeight > 38 && fs > 10.5)'),
 {
   T.setDecks('ishizu', 'gg', 'second');
   T.updateDeckSum();
-  const parts = T.decksumEl().innerHTML.split('<br>');
+  const parts = T.decksumEl().innerHTML.split('<span class="dsum-line').slice(1);
   ok(parts[0].replace(/<[^>]+>/g, '').includes('後攻'), 'F47c: 後攻 rides my line');
-  ok(parts[1].replace(/<[^>]+>/g, '').trim() === '相手：ゲート・ガーディアン', 'F47c: opponent line unchanged for 後攻');
+  ok(parts[1].replace(/<[^>]+>/g, '').replace(/^\">/, '').trim() === '相手：ゲート・ガーディアン', 'F47c: opponent line unchanged for 後攻');
   T.setDecks('ishizu', 'gg', 'random');
   T.updateDeckSum();
-  const partsR = T.decksumEl().innerHTML.split('<br>');
+  const partsR = T.decksumEl().innerHTML.split('<span class="dsum-line').slice(1);
   ok(partsR[0].replace(/<[^>]+>/g, '').includes('先攻・後攻ランダム'), 'F47c: 先攻・後攻ランダム rides my line');
-  ok(partsR[1].replace(/<[^>]+>/g, '').trim() === '相手：ゲート・ガーディアン', 'F47c: opponent line unchanged for ランダム');
+  ok(partsR[1].replace(/<[^>]+>/g, '').replace(/^\">/, '').trim() === '相手：ゲート・ガーディアン', 'F47c: opponent line unchanged for ランダム');
 }
 
 // ---- BU-16: no change — the scope IS duel-long (2026-11-05 ruling) ----

@@ -749,22 +749,31 @@ function updateDeckSum() {
   // live re-verification — the screen still read 「先攻」 alone
   // on line 2, the exact orphan the item was about. A lone word
   // on its own line IS the orphan, whether the <br> was wrapped
-  // or deliberate. The turn now rides MY line (it is my turn
-  // order: 自分：<deck> ／ 先攻), and line 2 carries the whole
-  // opponent entry, so neither line is a single word. The
-  // unsupported-cards note (my deck's) rides line 1 with the
-  // turn, as before.
-  let line1 = '自分：' + deckDisplayName(myDeckKey) + ' ／ ' + turn;
+  // or deliberate. The turn rides MY line (it is my turn order:
+  // 自分：<deck> ／ 先攻), and line 2 carries the whole opponent
+  // entry, so neither line is a single word.
+  // fix-bu47-1213 (BU-47 residue): that still orphaned the turn
+  // phrase when MY deck name was long — a 30-char saved-deck
+  // name wrapped line 1 and left 「先攻・後攻ランダム」 alone on
+  // its own line (measured 390x620, 2026-12-13). Each line is
+  // now a flex row: the label and the turn are fixed, the deck
+  // name is the only shrinkable part and ellipsises inside its
+  // line (the same display omission the deck row above uses),
+  // so no name length can push the turn onto a line of its own.
+  // The unsupported-cards note (my deck's) gets its own line
+  // below the opponent entry, wrapping at nbHTML unit
+  // boundaries (BU-67) — it only appears when the duel cannot
+  // start, and squeezing it into line 1 was what stretched the
+  // summary to four lines with an extreme name.
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  let html = '<span class="dsum-line"><span class="dsum-fix">自分：</span>'
+    + '<span class="dsum-name">' + esc(deckDisplayName(myDeckKey)) + '</span>'
+    + '<span class="dsum-fix"> ／ ' + turn + '</span></span>'
+    + '<span class="dsum-line"><span class="dsum-fix">相手：</span>'
+    + '<span class="dsum-name">' + esc(deckDisplayName(opDeckKey)) + '</span></span>';
   if (rec && !rec.poolOk && rec.unsupported && rec.unsupported.length)
-    line1 += ' ／ 未対応：' + rec.unsupported.join('、');
-  const line2 = '相手：' + deckDisplayName(opDeckKey);
-  // BU-67: the summary used to be one plain text node, so the
-  // line broke wherever the glyphs landed — including inside
-  // 先攻 (measured: 先 on one line, 攻 on the next). Render it
-  // with the band's unbreakable-unit treatment (nbHTML): the
-  // text content is identical, the break opportunities now sit
-  // only between units.
-  el.innerHTML = nbHTML(line1) + '<br>' + nbHTML(line2);
+    html += '<span class="dsum-line dsum-note">' + nbHTML('未対応：' + rec.unsupported.join('、')) + '</span>';
+  el.innerHTML = html;
   // BU-47: shrink-to-fit — step the font down (floor 10.5px)
   // while the summary needs a THIRD line (two lines at 12px /
   // 1.5 = 36px + slack), so a long line 1 still fits. jsdom
