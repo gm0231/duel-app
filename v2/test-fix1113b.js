@@ -122,14 +122,15 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   ok(/#preview\.compact \.pv-art \.marks\{display:none;\}/.test(html),
     'F66h: the compact strip (thumbnail ~0 wide) suppresses the chip');
   // F5: the summary line uses unbreakable units
-  // (fix-oldbu2-1116: the pinned expression is stale — since
-  // fix-oldbu-1116 the summary is two lines, so each line goes
-  // through nbHTML separately. The property F67a guards — the
-  // summary renders through nbHTML, never as a plain text node
-  // — is unchanged; the pin now asserts it for both lines.)
+  // (fix-bu47-1213: the two text lines became flex rows — label
+  // and turn are fixed nowrap cells, only the deck name shrinks
+  // with ellipsis, so 先攻 cannot split or orphan at any name
+  // length; nbHTML still renders the unsupported-note line.
+  // The property F67a guards — 先攻 never breaks — is now
+  // structural; the pin asserts the fixed turn cell.)
   const uds = clientSrc.slice(clientSrc.indexOf('function updateDeckSum()'));
-  ok(uds.slice(0, uds.indexOf('refreshStartGate();')).includes("el.innerHTML = nbHTML(line1) + '<br>' + nbHTML(line2);"),
-    'F67a: updateDeckSum renders the summary through nbHTML');
+  ok(uds.slice(0, uds.indexOf('refreshStartGate();')).includes("'<span class=\"dsum-fix\"> ／ ' + turn + '</span></span>'"),
+    'F67a: updateDeckSum seats the turn in a fixed unbreakable cell');
 }
 
 // ---------- live behaviour in jsdom ----------
@@ -165,9 +166,9 @@ async function boot() {
   const doc = window.document;
   // F5 (live): the summary is unit-wrapped, text unchanged
   const sum = doc.getElementById('decksum');
-  ok(sum.querySelectorAll('.nb').length >= 3, 'F67b: the summary renders as unbreakable units (' + sum.querySelectorAll('.nb').length + ')');
-  const units = [...sum.querySelectorAll('.nb')].map(s => s.textContent);
-  ok(units.some(u => u.includes('先攻')), 'F67c: 先攻 survives whole inside one unit (units: ' + units.join(' | ') + ')');
+  ok(sum.querySelectorAll('.dsum-line').length === 2, 'F67b: the summary renders as two flex lines (' + sum.querySelectorAll('.dsum-line').length + ')');
+  const units = [...sum.querySelectorAll('.dsum-fix')].map(s => s.textContent);
+  ok(units.some(u => u.includes('先攻')), 'F67c: 先攻 survives whole inside one fixed cell (cells: ' + units.join(' | ') + ')');
   ok(sum.textContent.includes('自分：') && sum.textContent.includes('／') && sum.textContent.includes('先攻'),
     'F67d: the summary text itself is unchanged');
 

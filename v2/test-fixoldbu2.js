@@ -82,19 +82,23 @@ T.setDATA(data);
 T.setFXMAP(fxmap);
 
 // ================= BU-47: the turn rides MY line =================
-const strip = (s) => s.replace(/<[^>]+>/g, '');
-ok(clientSrc.includes("el.innerHTML = nbHTML(line1) + '<br>' + nbHTML(line2);"),
-  'G47a: the summary splits my-line (deck + turn) and opponent-line with a <br>');
-ok(clientSrc.includes("let line1 = '自分：' + deckDisplayName(myDeckKey) + ' ／ ' + turn;"),
-  'G47a: line 1 is my deck + the turn');
-ok(clientSrc.includes("const line2 = '相手：' + deckDisplayName(opDeckKey);"),
+const strip = (s) => s.replace(/<[^>]+>/g, '').replace(/^\">/, '');
+// fix-bu47-1213: flex-row structure (name-only shrink) after a
+// long saved name orphaned the turn phrase again; see
+// test-fixbu47.js for the residue pins.
+ok(clientSrc.includes("'<span class=\"dsum-line\"><span class=\"dsum-fix\">自分：</span>'"),
+  'G47a: the summary is flex lines with fixed labels');
+ok(clientSrc.includes("'<span class=\"dsum-name\">' + esc(deckDisplayName(myDeckKey)) + '</span>'") &&
+   clientSrc.includes("'<span class=\"dsum-fix\"> ／ ' + turn + '</span></span>'"),
+  'G47a: line 1 is my deck (shrinkable) + the turn (fixed)');
+ok(clientSrc.includes("'<span class=\"dsum-name\">' + esc(deckDisplayName(opDeckKey)) + '</span></span>'"),
   'G47a: line 2 is the whole opponent entry');
 ok(clientSrc.includes('while (el.scrollHeight > 38 && fs > 10.5)'),
   'G47d: the shrink-to-fit loop stays retargeted to two lines (38px)');
 {
   T.setDecks('ishizu', 'gg', 'first');
   T.updateDeckSum();
-  const parts = T.decksumEl().innerHTML.split('<br>').map(strip);
+  const parts = T.decksumEl().innerHTML.split('<span class="dsum-line').slice(1).map(strip);
   ok(parts.length === 2, 'G47b: the summary has exactly two lines (got ' + parts.length + ')');
   ok(parts[0].trim() === '自分：MILLENNIUM PROPHECY ／ 先攻',
     'G47b: line 1 is my deck + the turn (got ' + JSON.stringify(parts[0]) + ')');
@@ -112,22 +116,24 @@ ok(clientSrc.includes('while (el.scrollHeight > 38 && fs > 10.5)'),
 {
   T.setDecks('ishizu', 'gg', 'second');
   T.updateDeckSum();
-  const parts = T.decksumEl().innerHTML.split('<br>').map(strip);
+  const parts = T.decksumEl().innerHTML.split('<span class="dsum-line').slice(1).map(strip);
   ok(parts[0].trim() === '自分：MILLENNIUM PROPHECY ／ 後攻', 'G47c: 後攻 rides my line (got ' + JSON.stringify(parts[0]) + ')');
   ok(parts[1].trim() === '相手：ゲート・ガーディアン', 'G47c: opponent line unchanged for 後攻');
   T.setDecks('ishizu', 'gg', 'random');
   T.updateDeckSum();
-  const partsR = T.decksumEl().innerHTML.split('<br>').map(strip);
+  const partsR = T.decksumEl().innerHTML.split('<span class="dsum-line').slice(1).map(strip);
   ok(partsR[0].trim() === '自分：MILLENNIUM PROPHECY ／ 先攻・後攻ランダム', 'G47c: 先攻・後攻ランダム rides my line (got ' + JSON.stringify(partsR[0]) + ')');
   ok(partsR[1].trim() === '相手：ゲート・ガーディアン', 'G47c: opponent line unchanged for ランダム');
 }
 {
-  // the unsupported-cards note (my deck's) rides line 1 with the turn
+  // the unsupported-cards note (my deck) — own line since fix-bu47-1213
   T.setSaved('ishizu', { name: 'MILLENNIUM PROPHECY', poolOk: false, unsupported: ['《死者蘇生》'] });
   T.setDecks('ishizu', 'gg', 'first');
   T.updateDeckSum();
-  const parts = T.decksumEl().innerHTML.split('<br>').map(strip);
-  ok(parts[0].includes('未対応：《死者蘇生》'), 'G47e: the unsupported note rides line 1 (got ' + JSON.stringify(parts[0]) + ')');
+  const parts = T.decksumEl().innerHTML.split('<span class="dsum-line').slice(1).map(strip);
+  // fix-bu47-1213: the note moved to its own third line (it
+  // stretched line 1 to a four-line summary with extreme names)
+  ok(parts.length === 3 && parts[2].includes('未対応：《死者蘇生》'), 'G47e: the unsupported note is its own line (got ' + JSON.stringify(parts) + ')');
   ok(parts[1].trim() === '相手：ゲート・ガーディアン', 'G47e: opponent line unchanged with the note');
   T.setSaved('ishizu', undefined);
 }
