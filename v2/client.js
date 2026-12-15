@@ -8384,6 +8384,35 @@ function dockCandsCueUpdate() {
   const cands = document.querySelector('#dock .cands'); if (!cands) return;
   const more = cands.scrollHeight - cands.scrollTop - cands.clientHeight > 24;
   cue.style.display = more ? '' : 'none';
+  if (!more) return;
+  // BU-152 (2026-12-16, run45): the generic 「まだ下に続きが
+  // あります」 does not say WHAT continues — in a 2-candidate dock
+  // at 620h only the first candidate showed, the second sat below
+  // the fold, and the big パス button was fully visible, so the
+  // question could be passed without ever knowing a second
+  // candidate existed. When whole candidates are still hidden
+  // below the fold, the cue names them with their count (and the
+  // total, so the choice's size is known before deciding); when
+  // every candidate's head is already visible and only the tail
+  // of the last one continues (or a single candidate's own body),
+  // the generic wording stays — the effect text's own continuation
+  // is the fxcue pill's job (BU-142), not this cue's. A candidate
+  // counts as hidden while less than a 28px sliver of it shows
+  // (9px padding + the name line: under 28px the name is not
+  // readable — measured at 700h, where the second candidate's
+  // 10px sliver showed nothing of its name); offsetTop is layout
+  // position, so scrolling updates the count through the same
+  // scroll listener. jsdom reports 0 offsets — every candidate
+  // reads as visible there and the generic wording stays.
+  const fold = cands.scrollTop + cands.clientHeight;
+  const list = cands.querySelectorAll('.cand');
+  let below = 0;
+  list.forEach((cand) => {
+    if (cand.offsetTop - cands.offsetTop >= fold - 28) below++;
+  });
+  cue.textContent = below > 0
+    ? '▼ まだ下に候補が' + below + '件あります（全' + list.length + '件）'
+    : '▼ まだ下に続きがあります';
 }
 function chainbarScrollUpdate(state, savedScroll) {
   const cb = $('chainbar'); if (!cb) return;
