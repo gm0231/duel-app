@@ -472,9 +472,33 @@
      (they used to be text links). The header carries the
      盤面を見る (peek) button: the dock slides down to its header
      strip, board taps become info taps, and no answer is made. */
-  #dock{position:absolute;left:0;right:0;bottom:0;z-index:40;background:#171208;border-top:2px solid var(--gold);box-shadow:0 -10px 28px rgba(0,0,0,.6);padding:10px;display:none;transition:transform .28s cubic-bezier(.16,1.12,.3,1);}
-  #dock.on{display:flex;flex-direction:column;max-height:calc(100dvh - 108px);}
-  #app.dockpeek #dock{transform:translateY(calc(100% - 64px));}
+  /* fix-bu153-1218 (BU-153): the dock is FIXED to the viewport,
+     like the sheet wrap (layout-fix J1) — it used to anchor
+     absolute to #app's bottom, and #app is a min-height:100dvh
+     flex column whose in-flow stack grows past the screen when
+     the header grows (logline wrapping to 2 lines under a
+     chain bar). The dock then rode #app's bottom below the
+     fold: run47 (620h, 毎回, chain 3) measured dock
+     y122 h512 bottom634 on a 620 screen, the パス explanation
+     (.sub — what passing commits to) cut in half at the fold.
+     The height cap alone (100dvh - 108) could not save it: the
+     ANCHOR was below the fold, not the height. Fixed + centred
+     at #app's own max-width keeps the dock's seat identical in
+     the normal state (bottom of the visible screen, 430 cap)
+     and only stops it sinking when the board stack overflows.
+     The tray's fixed try was rejected (ctpeek-1116) because a
+     viewport-anchored chip slid over the required pilebar; the
+     dock already covers the board's lower half by design and
+     peek slides it away, so that objection does not apply.
+     The cap also takes the sheet's conservative visible height
+     (--appvh, published by applyLayoutVars for exactly this
+     budget) so an in-app band that shrinks the visible area
+     shrinks the dock instead of clipping its foot; the
+     candidate list (.cands, flex 1 1 auto) absorbs the loss,
+     the パス row and .sub stay pinned inside. */
+  #dock{position:fixed;left:50%;width:min(430px,100%);transform:translateX(-50%);bottom:0;z-index:40;background:#171208;border-top:2px solid var(--gold);box-shadow:0 -10px 28px rgba(0,0,0,.6);padding:10px;display:none;transition:transform .28s cubic-bezier(.16,1.12,.3,1);}
+  #dock.on{display:flex;flex-direction:column;max-height:min(calc(100dvh - 108px),calc(var(--appvh,100dvh) - 108px));}
+  #app.dockpeek #dock{transform:translate(-50%,calc(100% - 64px));}
   #app.dockpeek #header,#app.dockpeek #preview,#app.dockpeek #lpband{pointer-events:none;}
   #app.traypeek #header,#app.traypeek #preview,#app.traypeek #lpband{pointer-events:none;}
   #dock>.ttl,#dock>.ctx,#dock>.cause,#dock>.row,#dock>.sub{flex:0 0 auto;}

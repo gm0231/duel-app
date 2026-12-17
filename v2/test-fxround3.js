@@ -146,8 +146,11 @@ async function boot() {
   const dockRule = (html.match(/#dock\{[^}]*\}/) || [''])[0];
   ok(/background:#171208[;}]/.test(dockRule), 'FX3-17: G1 — dock ground is the fully opaque #171208 (no alpha)');
   const dockOn = (html.match(/#dock\.on\{[^}]*\}/) || [''])[0];
-  ok(/display:flex/.test(dockOn) && /max-height:calc\(100dvh - 108px\)/.test(dockOn),
-    'FX3-18: G2 — the open dock is a flex column capped at 100dvh - 108px');
+  // fix-bu153-1218: the cap now also takes the conservative
+  // visible height (--appvh, the sheet's discipline) — same
+  // 108 reserve, intent unchanged; expectation re-pinned.
+  ok(/display:flex/.test(dockOn) && /max-height:min\(calc\(100dvh - 108px\),calc\(var\(--appvh,100dvh\) - 108px\)\)/.test(dockOn),
+    'FX3-18: G2 — the open dock is a flex column capped at visible height - 108px');
   const candsRule = (html.match(/#dock \.cands\{[^}]*\}/) || [''])[0];
   ok(/overflow-y:auto/.test(candsRule) && /min-height:0/.test(candsRule),
     'FX3-19: G2 — only the candidate row scrolls inside the dock; the pass row stays pinned');
