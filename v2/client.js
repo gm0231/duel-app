@@ -9607,6 +9607,60 @@ function dispatchPrompt(prompt, state) {
   }
 }
 // ---- idle / battle commands (EDOPro-style: actions live on the card) ----
+// BU-154 (run49): one card instance can carry TWO command entries
+// with the identical label — 《粘糸壊獣クモグス》 in hand lists
+// 「特殊召喚」 twice, and the sheet showed two indistinguishable
+// buttons. Measured on the real core (hidden_files/fix-bu154-1220/
+// probe/order-check.js + order-matrix.js): the two entries do NOT
+// execute different procedures. Whichever index is answered, the
+// core runs ONE procedure, chosen by board state — ② (own field)
+// when a face-up 「壊獣」 sits on the opponent's field, otherwise
+// ① (release an opponent's monster, land on the opponent's
+// field); with an empty opponent field or a full own monster
+// zone no entry is listed at all. So labelling the pair ①/②
+// would be a fabrication: the honest sheet has ONE button naming
+// the outcome that will actually happen. The derivation reads
+// the card's own numbered segments (a 「壊獣」-conditional own-field
+// segment + an opponent-release opponent-field segment) and the
+// live board; it is not a per-card table. Pool scan: Kumongous is
+// the only card whose script registers two summon procedures
+// (aux.AddKaijuProcedure), so no other sheet changes. A duplicate
+// group the derivation cannot pin keeps both buttons with ordinal
+// suffixes — distinguishable, without claiming an outcome.
+const SET_KAIJU = 0xd3; // archetype_setcode_constants.lua
+function deriveDupSpsummonLabel(a, state) {
+  if (a.verb !== '特殊召喚' || a.code == null) return null;
+  const segs = effectSegments(a.code).filter(s => s.body.includes('特殊召喚できる'));
+  const kaijuSeg = segs.find(s => /相手フィールドに「壊獣」/.test(s.body));
+  const lavaSeg = segs.find(s => s !== kaijuSeg && /相手フィールドのモンスター/.test(s.body) &&
+    /リリースし/.test(s.body) && /相手フィールドに/.test(s.body));
+  if (!kaijuSeg || !lavaSeg) return null;
+  const opp = state && state.players ? state.players[1 - HP] : null;
+  const oppKaiju = !!(opp && (opp.mzone || []).some(c => c && c.code != null &&
+    (c.pos & E.POS_FACEUP) !== 0 && ((cardData(c.code) || {}).setcodes || []).includes(SET_KAIJU)));
+  return oppKaiju
+    ? '特殊召喚' + CIRCLED_NUM[kaijuSeg.n - 1] + '：自分フィールドへ'
+    : '特殊召喚' + CIRCLED_NUM[lavaSeg.n - 1] + '：相手のモンスターをリリースして相手フィールドへ';
+}
+function dedupeCmdActions(state) {
+  actionMap.forEach((acts) => {
+    const groups = new Map();
+    acts.forEach(a => {
+      if (!groups.has(a.label)) groups.set(a.label, []);
+      groups.get(a.label).push(a);
+    });
+    groups.forEach((group, label) => {
+      if (group.length < 2) return;
+      const derived = deriveDupSpsummonLabel(group[0], state);
+      if (derived) {
+        group[0].label = derived;
+        for (let i = 1; i < group.length; i++) acts.splice(acts.indexOf(group[i]), 1);
+      } else {
+        group.forEach((a, i) => { a.label = label + '（' + (i + 1) + 'つ目）'; });
+      }
+    });
+  });
+}
 function uiCmd(prompt, state) {
   cmdPromptOpen = true;
   actionMap = new Map(); menuActions = [];
@@ -9618,7 +9672,7 @@ function uiCmd(prompt, state) {
     // card must not collapse into indistinguishable buttons.
     const fx = lab0 === '効果を発動' ? entryEffect(e, 'idle') : null;
     const lab = fx && fx.n ? (fx.act ? 'カードを発動：' + fxExcerpt(fx) : '効果を発動：' + CIRCLED_NUM[fx.n - 1] + ' ' + fxExcerpt(fx)) : lab0;
-    actionMap.get(key).push({ label: lab, bytes: E.cmdResp(type, i), code: e.code, desc: e.desc, activate: lab0 === '効果を発動' });
+    actionMap.get(key).push({ label: lab, verb: lab0, bytes: E.cmdResp(type, i), code: e.code, desc: e.desc, activate: lab0 === '効果を発動' });
   });
   // W-20: a position change names its DESTINATION, read from the
   // monster's current position — 「表示形式を変更」 never said
@@ -9650,6 +9704,7 @@ function uiCmd(prompt, state) {
     else if (prompt.toEP) phaseAction = { label: 'エンドフェイズへ', bytes: E.cmdResp(3, 0) };
     if (prompt.toM2 && prompt.toEP) menuActions.push({ label: 'エンドフェイズへ', bytes: E.cmdResp(3, 0) });
   }
+  dedupeCmdActions(state);
   render(state);
   // triage-#2: honor a tap buffered during the processing
   // window — its sheet opens at once (leading input), with the
@@ -9694,7 +9749,7 @@ function openActionSheet(key) {
   let atkReason = null;
   if (zoneCode != null && con === HP && loc === E.LOC.MZONE &&
       currentPrompt && currentPrompt.prompt.name === 'SELECT_BATTLECMD' &&
-      !acts.some(a => a.label === '攻撃')) {
+      !acts.some(a => a.verb === '攻撃')) {
     atkReason = attackBlockReason(zoneCode, con, loc, seq);
   }
   if (zoneCode != null) setPreview(zoneCode, { con, loc, seq }, atkReason);
@@ -9819,14 +9874,14 @@ function openActionSheet(key) {
   idleSheetKey = (currentPrompt && currentPrompt.prompt && isIdlePromptName(currentPrompt.prompt.name)) ? key : null;
   $('sheet').querySelectorAll('[data-action-idx]').forEach(b => b.addEventListener('click', () => {
     const a = acts[+b.dataset.actionIdx];
-    if (a.label === '通常召喚' || a.label === '特殊召喚' || a.label === 'モンスターをセット' || a.label === '魔法・罠をセット') lastPlaceCard = { key, code: a.code, kind: 'summon' };
+    if (a.verb === '通常召喚' || a.verb === '特殊召喚' || a.verb === 'モンスターをセット' || a.verb === '魔法・罠をセット') lastPlaceCard = { key, code: a.code, kind: 'summon' };
     // BU-53: activating a spell/trap FROM THE HAND is always
     // followed by that card's own SELECT_PLACE, so the place
     // banner can name it exactly like a summon/set does. A hand
     // MONSTER's activation is excluded on purpose: the place it
     // may ask for belongs to whatever it summons, not to itself.
     if (a.activate && loc === E.LOC.HAND && a.code != null) { const d = cardData(a.code); if (d && (d.type & 0x6)) lastPlaceCard = { key, code: a.code, kind: 'activate' }; }
-    if (a.label === '攻撃') pendingAttacker = { code: a.code };
+    if (a.verb === '攻撃') pendingAttacker = { code: a.code };
     playClick(); finishPrompt(a.bytes);
   }));
   $('sheet-cancel').addEventListener('click', () => { playClick(); sheetClose(); });
@@ -11233,6 +11288,12 @@ window.__chainbar = { scrollUpdate: chainbarScrollUpdate, cueUpdate: chainbarCue
 // SELECT_PLACE sequence can be driven deterministically; the
 // survival rule is pinned as a pure function.
 window.__place = { open: (prompt) => uiPlace(prompt, duelState), marker: () => lastPlaceCard, setMarker: (m) => { lastPlaceCard = m; }, survives: placeMarkerSurvives };
+// Test surface (BU-154): drive an idle/battle command prompt
+// against a synthetic state and read the built action map, so
+// duplicate-label dedupe can be pinned without a live Kaiju duel.
+window.__cmd = { open: (prompt, state) => uiCmd(prompt, state),
+  actions: (key) => (actionMap.get(key) || []).map(a => ({ label: a.label, verb: a.verb, code: a.code })),
+  sheet: openActionSheet };
 // Test surface: render the SELECT_CARD grid sheet for a synthetic
 // prompt (same seam as __unselect), for test-facedown-select.js.
 window.__select = { open: (prompt) => uiSelectCards(prompt, null) };
@@ -11570,7 +11631,7 @@ document.addEventListener('click', (ev) => {
       let reason = null;
       const { con: zcon, loc: zloc, seq: zseq } = hit.ref;
       if (zcon === HP && zloc === E.LOC.MZONE && currentPrompt && currentPrompt.prompt.name === 'SELECT_BATTLECMD' &&
-          !(actionMap.get(zcon + ':' + zloc + ':' + zseq) || []).some(a => a.label === '攻撃')) {
+          !(actionMap.get(zcon + ':' + zloc + ':' + zseq) || []).some(a => a.verb === '攻撃')) {
         reason = attackBlockReason(hit.code, zcon, zloc, zseq);
       }
       setPreview(hit.code, hit.ref, reason);
