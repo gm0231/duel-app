@@ -11253,9 +11253,24 @@ function uiSort(prompt, state) {
   draw();
 }
 // ---- yes/no, option ----
+// BU-155 (run51): SELECT_OPTION sub-choices whose meaning the card
+// text cannot derive mechanically — the script's option descs name
+// a location / amount / "both", not a printed ● clause. Hand-audited
+// against the bundled scripts (test-fixbu155.js censuses every
+// SelectEffect/SelectOption Stringid in the pool and fails if a new
+// one appears unlabelled). ●-clause options need no entry here:
+// optionBulletLabel derives them from the printed text.
 const OPTION_LABELS = {
-  // (古衛兵アギド's two mill-target options left with the card in
-  // the v11 recipe swap; no current pool card needs a label here.)
+  '86686671|3': '両方の効果を適用する', // サイバー・リペア・プラント (both ●)
+  '23064604|3': '相手の手札からデッキに戻す（ランダム）', // 冥帝エレボス ①
+  '23064604|4': '相手のフィールドからデッキに戻す',
+  '23064604|5': '相手の墓地からデッキに戻す',
+  '2461031|2': '対象のレベルを1つ上げる', // 甲虫装機 グルフ
+  '2461031|3': '対象のレベルを2つ上げる',
+  '35569555|3': '自分のEXデッキを確認して1体を墓地へ送る', // 凶導の聖告 ②
+  '35569555|4': '相手のEXデッキを確認して1体を墓地へ送る',
+  '60921537|1': '自分のEXデッキを確認して1体を墓地へ送る', // 凶導の葬列
+  '60921537|2': '相手のEXデッキを確認して1体を墓地へ送る',
 };
 function optionLabelText(desc) {
   if (typeof desc !== 'number' || !isFinite(desc)) return null;
@@ -11263,6 +11278,42 @@ function optionLabelText(desc) {
   // descEffect; the code*16+n form names no real card)
   const code = Math.floor(desc / 1048576), idx = desc % 1048576;
   return OPTION_LABELS[code + '|' + idx] || null;
+}
+// BU-155: a 「以下の効果から１つを…」 effect registers its ●
+// clauses as option descs right after its described effects —
+// script practice in this pool (census in test-fixbu155.js: 8
+// cards, option order == printed ● order in every one), so desc
+// index n+k names the (k+1)-th ● clause, n being the fxmap count
+// of described activatable indices. The label is that clause's
+// first sentence, verbatim from the printed text — the outcome
+// difference is readable before pressing (C-24), which the old
+// 「その他の効果」 fallback never allowed (two identical buttons
+// in run51's follow-up scenes). Guards keep the derivation from
+// claiming what it cannot prove: the card must be fxmap-audited,
+// the index must land inside the printed ● count, and the text
+// must actually frame the bullets as a choose-one (a ● list that
+// is not a choice — 神の通告 and kin — never derives). Cards
+// whose ● clauses are separately described effects （妖眼の相剣師,
+// マシンナーズ union pair) resolve through the numbered tier in
+// uiOption before this is consulted.
+function bulletClauses(code) {
+  const t = cardText(code);
+  const parts = t.split('●');
+  if (parts.length < 2) return [];
+  return parts.slice(1).map((p) => p.trim());
+}
+function optionBulletLabel(desc) {
+  const de = descEffect(desc);
+  if (!de) return null;
+  const m = FXMAP[de.code];
+  if (!m || typeof m.n !== 'number') return null;
+  const t = cardText(de.code);
+  if (!t.split('●')[0].includes('以下の効果から１つを')) return null;
+  const bullets = bulletClauses(de.code);
+  const k = de.idx - m.n;
+  if (k < 0 || k >= bullets.length) return null;
+  const first = bullets[k].split('。')[0].replace(/\s+/g, '');
+  return first ? '●' + first : null;
 }
 window.__optLabel = { resolve: optionLabelText };
 // Test surface (brushup round 3): the SELECT_CARD purpose
@@ -11294,6 +11345,11 @@ window.__place = { open: (prompt) => uiPlace(prompt, duelState), marker: () => l
 window.__cmd = { open: (prompt, state) => uiCmd(prompt, state),
   actions: (key) => (actionMap.get(key) || []).map(a => ({ label: a.label, verb: a.verb, code: a.code })),
   sheet: openActionSheet };
+// Test surface (BU-155): render the SELECT_OPTION sheet for a
+// synthetic prompt and resolve one option desc's label tiers, so
+// bullet derivation + hand labels can be pinned without a live duel.
+window.__option = { open: (prompt, state) => uiOption(prompt, state),
+  bullet: optionBulletLabel, hand: optionLabelText };
 // Test surface: render the SELECT_CARD grid sheet for a synthetic
 // prompt (same seam as __unselect), for test-facedown-select.js.
 window.__select = { open: (prompt) => uiSelectCards(prompt, null) };
@@ -11393,12 +11449,13 @@ function uiYesNo(prompt, state) {
 }
 function uiOption(prompt, state) {
   // C-24: option entries are the same desc string ids as everywhere
-  // else. A button's label, in order of precision: the audit round's
-  // hand-written wording for sub-descriptions (Agido's mill
-  // choices, which are NOT numbered effects), then the numbered
-  // effect the desc decodes to, then a plain numbered label. The
-  // SOURCE card (from the context or the first decodable option)
-  // is named in the title and its full text rides below.
+  // else. A button's label, in order of precision: the hand-audited
+  // wording for sub-choices the text cannot derive (OPTION_LABELS),
+  // then the numbered effect the desc decodes to, then the printed
+  // ● clause the desc names (BU-155, optionBulletLabel), then the
+  // last-resort pointer at the full text. The SOURCE card (from
+  // the context or the first decodable option) is named in the
+  // title and its full text rides below.
   const optFx = prompt.options.map(o => descEffect(o));
   const srcCode = (prompt.context && prompt.context.code) || (optFx.find(d => d) || {}).code || null;
   const ttl = srcCode ? cardName(srcCode) + ' の効果の選択' : '効果の選択';
@@ -11409,6 +11466,8 @@ function uiOption(prompt, state) {
       const d = optFx[i];
       const fx = d ? resolveEffect(d.code, o) : null;
       if (fx && fx.n) return '<button class="optbtn" data-opt="' + i + '">効果' + CIRCLED_NUM[fx.n - 1] + '：' + fxExcerpt(fx) + '</button>';
+      const bl = optionBulletLabel(o);
+      if (bl) return '<button class="optbtn" data-opt="' + i + '">' + bl + '</button>';
       // Last resort (W-07): never a bare number the result cannot
       // be read from — point at the full text printed below.
       return '<button class="optbtn" data-opt="' + i + '">その他の効果（全文は下のカードテキストで確認してください）</button>';
