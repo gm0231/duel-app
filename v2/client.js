@@ -3048,6 +3048,7 @@ function exLockReason(lock) {
 window.__poolcov = {
   resolveYesNo, scopedEffect, optCovered, optCoverage, fieldCandidates, optUsedReason,
   handCandidates, handUsedReason, handTargetReason, handNoActionReason, trapHandReason, trapConditionReason, fieldPhaseReason,
+  spsummonBlockRows,
   trackUsedFx,
   usedFx() { return [...usedFxByCode.entries()].map(([code, r]) => ({ code, n: [...r.n], any: r.any })); },
   noteRevive(evs, state) { noteReviveFromEvents(evs, state); },
@@ -9661,6 +9662,214 @@ function dedupeCmdActions(state) {
     });
   });
 }
+// BU-156 (run52): the mirror of BU-154. When a hand monster's
+// printed special-summon procedure is NOT offered (its condition
+// is unmet), the action sheet said nothing about it at all —
+// Kumongous with an empty opposing field showed only the normal
+// summon/set rows (with their reason), so the player could not
+// tell "condition unmet" from "no such procedure". The same
+// silence covered every pool card with a summon procedure
+// (EFFECT_SPSUMMON_PROC / AddKaijuProcedure in the scripts):
+// census 2026-12-23 = 24 cards, of which 贖罪神女 is an EX-deck
+// procedure the hand sheet never sees; the other 23 are covered
+// below by text-derived patterns (pinned against the script
+// census in test-fixbu156.js — a pattern matching a card with no
+// procedure, or a procedure card no pattern covers, fails).
+// Rows appear only when NO 特殊召喚 entry is offered for this
+// instance, and only with a mechanically certain reason read
+// from the live board / grave / hand (the handTargetReason
+// discipline): a condition that HOLDS stays silent (the blocker
+// is then a lock, a spent once-per-turn, or the phase — none of
+// which this helper claims to know), except the own-zone-full
+// fallback, which is itself certain. Kaiju states were measured
+// on the real core (hidden_files/fix-bu156-1223/probe/
+// kaiju-core-check.js): own zone full + opposing non-Kaiju still
+// lists ①; an opposing face-up Kaiju with a full own zone, or
+// face-up Kaiju on both fields, lists nothing — ③'s one-Kaiju
+// limit blocks ① as well as ②, so each row names that limit.
+// Archetype tokens map to setcodes (archetype_setcode_
+// constants.lua); an unknown token stays silent.
+const SPSUMMON_ARCH_SETCODE = { '六武衆': 0x3d, '剣闘獣': 0x1019, 'ジャンク': 0x43 };
+function spsummonBlockRows(code, seq, state) {
+  const st = state || duelState;
+  if (!st || !st.players || !st.players[HP] || code == null) return [];
+  const d = cardData(code); if (!d || !(d.type & 0x1)) return [];
+  const me = st.players[HP], opp = st.players[1 - HP];
+  const txt = cardText(code) || '';
+  const segs = effectSegments(code);
+  const mons = (P) => (P.mzone || []).filter(c => c && c.code != null);
+  const faceUpMons = (P) => mons(P).filter(c => (c.pos & E.POS_FACEUP) !== 0);
+  const hasSet = (cd, sc) => ((cardData(cd) || {}).setcodes || []).includes(sc);
+  const ownFull = (me.mzone || []).slice(0, 5).every(c => c);
+  const zoneRow = (label) => ownFull ? [{ label, reason: 'モンスターゾーンに空きがありません' }] : [];
+  const labelFor = (re) => {
+    const seg = segs.find(s => re.test(s.body));
+    return '特殊召喚' + (seg ? CIRCLED_NUM[seg.n - 1] : '');
+  };
+  // Kaiju pair (the BU-154 segments): one row per procedure.
+  const spSegs = segs.filter(s => s.body.includes('特殊召喚できる'));
+  const kaijuSeg = spSegs.find(s => /相手フィールドに「壊獣」/.test(s.body));
+  const lavaSeg = spSegs.find(s => s !== kaijuSeg && /相手フィールドのモンスター/.test(s.body) &&
+    /リリースし/.test(s.body) && /相手フィールドに/.test(s.body));
+  if (kaijuSeg && lavaSeg) {
+    const oppKaiju = faceUpMons(opp).some(c => hasSet(c.code, SET_KAIJU));
+    const ownKaiju = faceUpMons(me).some(c => hasSet(c.code, SET_KAIJU));
+    const rows = [];
+    if (!mons(opp).length) rows.push({ label: '特殊召喚' + CIRCLED_NUM[lavaSeg.n - 1], reason: '相手フィールドにモンスターがいません' });
+    else if (oppKaiju) rows.push({ label: '特殊召喚' + CIRCLED_NUM[lavaSeg.n - 1], reason: '相手フィールドに「壊獣」モンスターが既に存在します' });
+    if (!oppKaiju) rows.push({ label: '特殊召喚' + CIRCLED_NUM[kaijuSeg.n - 1], reason: '相手フィールドに「壊獣」モンスターがいません' });
+    else if (ownKaiju) rows.push({ label: '特殊召喚' + CIRCLED_NUM[kaijuSeg.n - 1], reason: '自分フィールドに「壊獣」モンスターが既に存在します' });
+    else if (ownFull) rows.push({ label: '特殊召喚' + CIRCLED_NUM[kaijuSeg.n - 1], reason: 'モンスターゾーンに空きがありません' });
+    return rows;
+  }
+  // 「X」は自分フィールドに１体しか表側表示で存在できない
+  // (六武衆の師範): a face-up copy already there blocks the
+  // procedure whatever its own condition says.
+  const uniqM = txt.match(/「(.+?)」は自分フィールドに１体しか表側表示で存在できない/);
+  const uniqBlocked = uniqM && faceUpMons(me).some(c => c.code === code);
+  const one = (re, reason) => {
+    if (!re.test(txt)) return null;
+    const label = labelFor(re);
+    if (uniqBlocked) return [{ label, reason: '自分フィールドに表側表示の「' + uniqM[1] + '」が既に存在します' }];
+    if (reason) return [{ label, reason }];
+    return zoneRow(label);
+  };
+  let m, rows;
+  // 相手にモンスターがいて自分にいない場合 (六武衆のご隠居)
+  rows = one(/相手フィールド(上)?にモンスターが存在し、自分フィールド(上)?にモンスターが存在しない場合、このカードは手札から特殊召喚/,
+    !mons(opp).length ? '相手フィールドにモンスターがいません'
+      : mons(me).length ? '自分フィールドにモンスターが存在します' : null);
+  if (rows) return rows;
+  // 相手フィールドにのみモンスターが存在する場合 (サイバー・ドラゴン)
+  rows = one(/相手フィールドにのみモンスターが存在する場合、このカードは手札から特殊召喚/,
+    !mons(opp).length ? '相手フィールドにモンスターがいません'
+      : mons(me).length ? '自分フィールドにモンスターが存在します' : null);
+  if (rows) return rows;
+  // 自分フィールドにモンスターが存在しない場合
+  // (超量士レッドレイヤー① / ジャンク・フォアード)
+  rows = one(/自分フィールド(上)?にモンスターが存在しない場合、このカードは手札から特殊召喚/,
+    mons(me).length ? '自分フィールドにモンスターが存在します' : null);
+  if (rows) return rows;
+  // 自分フィールドに「X」以外の「Y」モンスターが存在する場合
+  // (真六武衆－キザン①; the script requires face-up)
+  m = txt.match(/自分フィールドに「(.+?)」以外の「(.+?)」モンスターが存在する場合、このカードは手札から特殊召喚/);
+  if (m && SPSUMMON_ARCH_SETCODE[m[2]] != null) {
+    const sc = SPSUMMON_ARCH_SETCODE[m[2]];
+    rows = one(/自分フィールドに「.+?」以外の「.+?」モンスターが存在する場合、このカードは手札から特殊召喚/,
+      faceUpMons(me).some(c => c.code !== code && hasSet(c.code, sc)) ? null
+        : '自分フィールドに表側表示の「' + m[1] + '」以外の「' + m[2] + '」モンスターがいません');
+    if (rows) return rows;
+  }
+  // 自分フィールドに「Y」モンスターが存在する場合
+  // (六武衆の師範② / スレイブタイガー①; face-up per script)
+  m = txt.match(/自分フィールドに「(.+?)」モンスターが存在する場合、このカードは手札から特殊召喚/);
+  if (m && SPSUMMON_ARCH_SETCODE[m[1]] != null) {
+    const sc = SPSUMMON_ARCH_SETCODE[m[1]];
+    rows = one(/自分フィールドに「.+?」モンスターが存在する場合、このカードは手札から特殊召喚/,
+      faceUpMons(me).some(c => hasSet(c.code, sc)) ? null
+        : '自分フィールドに表側表示の「' + m[1] + '」モンスターがいません');
+    if (rows) return rows;
+  }
+  // 自分フィールド上に「Y」と名のついたモンスターが表側表示で
+  // 存在する場合 (ジャンク・サーバント)
+  m = txt.match(/自分フィールド(上)?に「(.+?)」と名のついたモンスターが表側表示で存在する場合、このカードは手札から特殊召喚/);
+  if (m && SPSUMMON_ARCH_SETCODE[m[2]] != null) {
+    const sc = SPSUMMON_ARCH_SETCODE[m[2]];
+    rows = one(/自分フィールド(上)?に「.+?」と名のついたモンスターが表側表示で存在する場合、このカードは手札から特殊召喚/,
+      faceUpMons(me).some(c => hasSet(c.code, sc)) ? null
+        : '自分フィールドに表側表示の「' + m[2] + '」モンスターがいません');
+    if (rows) return rows;
+  }
+  // 自分フィールド上に「X」が表側表示で存在する場合
+  // (真六武衆－シナイ / －ミズホ; script checks ONFIELD face-up)
+  m = txt.match(/自分フィールド(上)?に「(.+?)」が表側表示で存在する場合、このカードは手札から特殊召喚/);
+  if (m) {
+    const onField = [...(me.mzone || []), ...(me.szone || [])].filter(c => c && c.code != null);
+    rows = one(/自分フィールド(上)?に「.+?」が表側表示で存在する場合、このカードは手札から特殊召喚/,
+      onField.some(c => (c.pos & E.POS_FACEUP) !== 0 && cardName(c.code) === m[2]) ? null
+        : '自分フィールドに表側表示の「' + m[2] + '」がいません');
+    if (rows) return rows;
+  }
+  // 中央のメインモンスターゾーン (エルフェンノーツ×3): the
+  // centre seat is the only board condition; a spent
+  // once-per-turn oath stays silent, so no zone-full fallback.
+  if (/手札から自分の中央のメインモンスターゾーンに特殊召喚できる/.test(txt)) {
+    const label = labelFor(/中央のメインモンスターゾーンに特殊召喚できる/);
+    return (me.mzone || [])[2] ? [{ label, reason: '中央のメインモンスターゾーンに空きがありません' }] : [];
+  }
+  const grave = (me.grave || []).filter(x => x != null);
+  const gyMon = grave.filter(cd => { const c = cardData(cd); return c && (c.type & 0x1); });
+  // 墓地から光・闇属性モンスターを１体ずつ除外
+  // (カオス・ソーサラー / 開闢の使者 / 混沌帝龍)
+  rows = one(/自分の墓地から光・闇属性モンスターを１体ずつ除外した場合(に|のみ)特殊召喚できる/, (() => {
+    const hasLight = gyMon.some(cd => (cardData(cd).attribute & 0x10) !== 0);
+    const hasDark = gyMon.some(cd => (cardData(cd).attribute & 0x20) !== 0);
+    if (!hasLight && !hasDark) return '自分の墓地に光・闇属性モンスターがいません';
+    if (!hasLight) return '自分の墓地に光属性モンスターがいません';
+    if (!hasDark) return '自分の墓地に闇属性モンスターがいません';
+    return null;
+  })());
+  if (rows) return rows;
+  // 墓地の「ライトロード」モンスターが４種類以上 (裁きの龍)
+  rows = one(/自分の墓地の「ライトロード」モンスターが４種類以上の場合のみ特殊召喚できる/, (() => {
+    const kinds = new Set(gyMon.filter(cd => hasSet(cd, 0x38))).size;
+    return kinds >= 4 ? null : '自分の墓地の「ライトロード」モンスターが4種類未満です（現在' + kinds + '種類）';
+  })());
+  if (rows) return rows;
+  // 墓地の闇属性モンスターが３体の場合のみ (ダーク・アームド)
+  rows = one(/自分の墓地の闇属性モンスターが３体の場合のみ特殊召喚できる/, (() => {
+    const n = gyMon.filter(cd => (cardData(cd).attribute & 0x20) !== 0).length;
+    return n === 3 ? null : '自分の墓地の闇属性モンスターが3体ではありません（現在' + n + '体）';
+  })());
+  if (rows) return rows;
+  // 手札・フィールド・墓地の「代行者」モンスター１体を除外
+  // (マスター・ヒュペリオン①; itself carries no 代行者 setcode,
+  // and the script needs no face-up on the field)
+  rows = one(/自分の手札・フィールド・墓地の「代行者」モンスター１体を除外し、手札から特殊召喚できる/, (() => {
+    const inHand = (me.hand || []).some(h => h && h.code != null && hasSet(h.code, 0x44));
+    const onField = [...(me.mzone || []), ...(me.szone || [])].some(c => c && c.code != null && hasSet(c.code, 0x44));
+    const inGrave = grave.some(cd => hasSet(cd, 0x44));
+    return (inHand || onField || inGrave) ? null : '手札・フィールド・墓地に「代行者」モンスターがいません';
+  })());
+  if (rows) return rows;
+  // レベルの合計が８以上になるように手札の機械族を捨てて
+  // (マシンナーズ・フォートレス①; itself counts)
+  rows = one(/レベルの合計が８以上になるように手札の機械族モンスターを捨てて、手札・墓地から特殊召喚できる/, (() => {
+    const sum = (me.hand || []).reduce((a, h) => {
+      if (!h || h.code == null) return a;
+      const c = cardData(h.code);
+      return a + (c && (c.type & 0x1) && (c.race & 0x20) ? (c.level & 0xff) : 0); // RACE_MACHINE
+    }, 0);
+    return sum >= 8 ? null : '手札の機械族モンスターのレベルの合計が8未満です（現在' + sum + '）';
+  })());
+  if (rows) return rows;
+  // 手札のモンスター１体を墓地へ送り (クイック・シンクロン①)
+  rows = one(/手札のモンスター１体を墓地へ送り、手札から特殊召喚できる/, (() => {
+    const other = (me.hand || []).some((h, i) => i !== seq && h && h.code != null && isMonster(h.code));
+    return other ? null : '手札に墓地へ送るモンスターがありません';
+  })());
+  if (rows) return rows;
+  // ●三魔神を１枚ずつデッキに戻し (闇の守護神－ダーク・
+  // ガーディアン): hand / face-up field / grave / banished.
+  // The banished pile carries codes without positions, so a
+  // face-down banished god counts as present here — silence,
+  // never a false "missing" (the script needs it face-up).
+  m = txt.match(/●自分の手札・フィールド（表側表示）・墓地・除外状態の「(.+?)」「(.+?)」「(.+?)」を１枚ずつデッキに戻し、手札・墓地から特殊召喚できる/);
+  if (m) {
+    const present = (name) =>
+      (me.hand || []).some(h => h && h.code != null && cardName(h.code) === name) ||
+      [...(me.mzone || []), ...(me.szone || [])].some(c => c && c.code != null && (c.pos & E.POS_FACEUP) !== 0 && cardName(c.code) === name) ||
+      grave.some(cd => cardName(cd) === name) ||
+      (me.removed || []).some(cd => cd != null && cardName(cd) === name);
+    const missing = [m[1], m[2], m[3]].filter(name => !present(name));
+    if (missing.length) return [{ label: '特殊召喚', reason: missing.map(name => '「' + name + '」').join('') + 'が手札・フィールド（表側表示）・墓地・除外にありません' }];
+    // returning a god from the monster zone frees its seat, so
+    // the zone-full fallback only holds with no god seated there
+    const godSeated = faceUpMons(me).some(c => [m[1], m[2], m[3]].includes(cardName(c.code)));
+    return godSeated ? [] : zoneRow('特殊召喚');
+  }
+  return [];
+}
 function uiCmd(prompt, state) {
   cmdPromptOpen = true;
   actionMap = new Map(); menuActions = [];
@@ -9803,6 +10012,19 @@ function openActionSheet(key) {
   if (zoneCode != null && con === HP && loc === E.LOC.HAND && acts.length === 0 && isMonster(zoneCode)) {
     const naReason = handNoActionReason(zoneCode);
     if (naReason) unusable += '<div class="optbtn disabled">通常召喚・セット<span class="reason">' + naReason + '</span></div>';
+  }
+  // BU-156: a hand monster whose printed special-summon
+  // procedure is not offered gets greyed row(s) naming the
+  // procedure and the mechanically certain blocker
+  // (spsummonBlockRows) — the sheet no longer stays silent
+  // about a procedure the card text promises. When the
+  // procedure IS offered (BU-154's single named button for
+  // Kumongous included) nothing is added.
+  if (zoneCode != null && con === HP && loc === E.LOC.HAND && isMonster(zoneCode) &&
+      !acts.some(a => a.verb === '特殊召喚')) {
+    for (const r of spsummonBlockRows(zoneCode, seq)) {
+      unusable += '<div class="optbtn disabled">' + r.label + '<span class="reason">' + r.reason + '</span></div>';
+    }
   }
   if (zoneCode != null && con === HP && (loc === E.LOC.MZONE || loc === E.LOC.SZONE) && !acts.some(a => a.activate)) {
     let faceup = true;
