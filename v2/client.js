@@ -9937,6 +9937,41 @@ function uiCmd(prompt, state) {
     }
   }
 }
+// BU-157 (run53, 2026-12-24): at 390x620 the Kumongous action
+// sheet's three greyed reason rows (通常召喚・セット / 特殊召喚① /
+// 特殊召喚②) ran past the fold — ②'s reason sat under the
+// 「まだ下に続きがあります」 cue (measured: art 149px, last row
+// bottom 596, cue top 530), so the sheet opened answering only
+// part of "why can't I use this". The reason rows are the answer,
+// so they win the space: shrink the art band by exactly the
+// overflow (never below 70px, the fitInfoPop floor) when — and
+// only when — the last greyed row would cross the cue/cancel
+// boundary. Sheets whose rows already fit (700px, fewer/shorter
+// rows) keep the full band untouched; the card text below stays
+// scrollable behind the cue as before. Pure height rule first so
+// the pin can drive it without a layout engine.
+function actionArtFitHeight(artH, lastRowBottom, boundary) {
+  if (!(artH > 0) || lastRowBottom <= boundary) return artH;
+  return Math.max(Math.min(70, artH), artH - Math.ceil(lastRowBottom - boundary));
+}
+function fitActionSheetArt() {
+  const sheet = $('sheet'); if (!sheet) return null;
+  const art = sheet.querySelector('.actart'); if (!art) return null;
+  const rows = sheet.querySelectorAll('.optbtn.disabled');
+  if (!rows.length) return null;
+  const cancel = sheet.querySelector('#sheet-cancel'); if (!cancel) return null;
+  const artH = art.getBoundingClientRect().height;
+  const lastBottom = rows[rows.length - 1].getBoundingClientRect().bottom;
+  // The cue pill (26px, seated 34px above the sticky cancel row:
+  // measured cue top 530 vs cancel top 564 at 620) rides there
+  // whenever more content follows; reserve its seat plus a 4px
+  // gap. With nothing more below, only the gap is reserved.
+  const moreBelow = sheet.scrollHeight - sheet.clientHeight > 24;
+  const boundary = cancel.getBoundingClientRect().top - (moreBelow ? 38 : 4);
+  const h = actionArtFitHeight(artH, lastBottom, boundary);
+  if (h < artH) art.style.height = h + 'px';
+  return h;
+}
 function openActionSheet(key) {
   const acts = actionMap.get(key) || [];
   const [con, loc, seq] = key.split(':').map(Number);
@@ -10080,6 +10115,9 @@ function openActionSheet(key) {
     // the grid sheet's #gridmore shape (absolute, just above the
     // sticky button, pointer-events none) — see sheetScrollCueUpdate.
     '<div class="btnrow"><div id="sheetmore" style="display:none">▼ まだ下に続きがあります</div><button class="bigbtn sub" id="sheet-cancel">選択に戻る</button></div>');
+  // BU-157: before first paint, give the greyed reason rows their
+  // space by shrinking the art band if they would cross the fold.
+  fitActionSheetArt();
   // BU-134b: size the scroll cue to this draw, and bind the sheet's
   // scroll listener once (the #sheet element itself persists across
   // opens; only its innerHTML is rebuilt).
@@ -11566,7 +11604,7 @@ window.__place = { open: (prompt) => uiPlace(prompt, duelState), marker: () => l
 // duplicate-label dedupe can be pinned without a live Kaiju duel.
 window.__cmd = { open: (prompt, state) => uiCmd(prompt, state),
   actions: (key) => (actionMap.get(key) || []).map(a => ({ label: a.label, verb: a.verb, code: a.code })),
-  sheet: openActionSheet };
+  sheet: openActionSheet, artFitHeight: actionArtFitHeight, fitArt: fitActionSheetArt };
 // Test surface (BU-155): render the SELECT_OPTION sheet for a
 // synthetic prompt and resolve one option desc's label tiers, so
 // bullet derivation + hand labels can be pinned without a live duel.
