@@ -2434,6 +2434,263 @@ function handIsVernusylph(code) {
 // the grave), then costs, then zones. A reason is returned only
 // when the card HAS a hand-activatable effect; anything else
 // returns null and the sheet stays as it was.
+// BU-158 (run55, 2026-12-26): the hand sheet was silent again
+// for a whole family handTargetReason never covered — state
+// conditions and costs phrased outside its original buckets
+// (《教導の騎士フルルドリス》① needs an EX-summoned monster on
+// the field; the sheet showed only the normal-summon row, so
+// "condition unmet" read as "no such effect", the BU-156 defect
+// on the effect side). Census 2026-12-26: 101 pool cards carry
+// a hand-activatable candidate; in the blocked state (empty
+// fields/graves, hand = the card alone) the old buckets stated
+// a reason for 24. The patterns below add every further reason
+// that is mechanically certain from the live state — a required
+// target / condition monster / cost card demonstrably absent,
+// or a phase window demonstrably closed. What stays silent is
+// enumerated in test-fixbu158159.js: placed spells whose ① is
+// the placement itself, deck-search / no-condition spells
+// (deck contents are not live-known), and fusion/ritual
+// material checks that turn on the deck. Two conditions the
+// client cannot track directly still yield a certain negative:
+// an EX-summoned monster must be an EX type (fusion / synchro /
+// xyz / link), so no EX-type monster on either field proves
+// the condition unmet (an EX-type monster present stays
+// silent — it may have been revived); a negated monster must
+// be face-up, so no face-up monster proves 妖眼① unmet.
+// Archetype tokens map to setcode constants
+// (archetype_setcode_constants.lua); sub-archetypes match by
+// the low 12 bits the way IsSetCard does (超量士 0x10dc counts
+// as 超量 0xdc, サイバー・ドラゴン 0x1093 as サイバー 0x93),
+// while a token that itself carries subtype bits (超量士)
+// matches exactly. An unknown token stays silent.
+const HAND_ARCH_SETCODE = {
+  '白き森': 0x1aa, 'ゲート・ガーディアン': 0x1052, '超量': 0xdc, '超量士': 0x10dc,
+  '六武衆': 0x3d, '甲虫装機': 0x56, 'ギミック・パペット': 0x1083, 'ライトロード': 0x38,
+  '帝王': 0xbe, 'サイバー': 0x93, 'サイバー・ドラゴン': 0x1093, 'ドラグマ': 0x146, '春化精': 0x183,
+};
+function handArchMatch(cd, token) {
+  const sc = HAND_ARCH_SETCODE[token];
+  if (sc == null) return false;
+  return ((cardData(cd) || {}).setcodes || []).some(x => x === sc || (sc < 0x1000 && (x & 0xfff) === sc));
+}
+const HAND_RACE_RE = /(戦士族|魔法使い族|天使族|悪魔族|アンデット族|機械族|水族|炎族|岩石族|鳥獣族|植物族|昆虫族|雷族|ドラゴン族|獣族|獣戦士族|恐竜族|魚族|海竜族|爬虫類族|サイキック族|幻神獣族|創造神族|幻竜族|サイバース族|幻想魔族)/g;
+function handConditionReason(code, body, st) {
+  const me = st.players[HP], opp = st.players[1 - HP];
+  const mons = (P) => (P.mzone || []).filter(c => c && c.code != null);
+  const faceUpMons = (P) => mons(P).filter(c => (c.pos & E.POS_FACEUP) !== 0);
+  const grave = (P) => (P.grave || []).filter(x => x != null);
+  const gyMon = (P) => grave(P).filter(cd => { const c = cardData(cd); return c && (c.type & 0x1); });
+  const stCards = (P) => (P.szone || []).filter(c => c && c.code != null);
+  const hand = (me.hand || []).filter(h => h && h.code != null);
+  const others = hand.filter(h => h.code !== code);
+  const fw = (s) => +String(s).replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+  const racesIn = (s) => [...s.matchAll(HAND_RACE_RE)].map(m => m[1]);
+  const raceOk = (cd, races) => { const c = cardData(cd); return c && races.some(r => (c.race & handRaceBit(r)) !== 0); };
+  let m;
+  // EX-summoned monster must exist (エクレシア / フルルドリス×2)
+  if (/EXデッキから特殊召喚されたモンスターがフィールドに存在する場合/.test(body)) {
+    const EX_TYPE = 0x40 | 0x2000 | 0x800000 | 0x4000000; // fusion|synchro|xyz|link
+    const any = [...mons(me), ...mons(opp)].some(c => { const c2 = cardData(c.code); return c2 && (c2.type & EX_TYPE) !== 0; });
+    if (!any) return 'EXデッキから特殊召喚されたモンスターがフィールドにいません';
+  }
+  // a negated monster must exist (妖眼の相剣師①)
+  if (/効果が無効化されているモンスターがフィールドに存在する場合/.test(body)) {
+    if (!faceUpMons(me).length && !faceUpMons(opp).length) return '効果が無効化されているモンスターがフィールドにいません';
+  }
+  // opponent field only (炎王の急襲①)
+  if (/相手フィールドにのみモンスターが存在する場合/.test(body)) {
+    if (!mons(opp).length) return '相手フィールドにモンスターがいません';
+    if (mons(me).length) return '自分フィールドにモンスターが存在します';
+  }
+  // own-field archetype condition, kinds counted (アルファンボール①)
+  m = body.match(/自分フィールドに「(.+?)」モンスターが([０-９]+)種類以上存在する場合/);
+  if (m && HAND_ARCH_SETCODE[m[1]] != null) {
+    const kinds = new Set(faceUpMons(me).filter(c => handArchMatch(c.code, m[1])).map(c => c.code)).size;
+    if (kinds < fw(m[2])) return '自分フィールドの「' + m[1] + '」モンスターが' + fw(m[2]) + '種類未満です（現在' + kinds + '種類）';
+  }
+  // own-field archetype condition (ルシア① / ゼータン① / 魔風衝撃波①)
+  m = body.match(/自分フィールドに「(.+?)」以外の「(.+?)」モンスターが存在する場合/) ||
+      body.match(/自分フィールドに「(.+?)」モンスターが存在する場合/);
+  if (m) {
+    const token = m[2] || m[1];
+    if (HAND_ARCH_SETCODE[token] != null) {
+      const ok = faceUpMons(me).some(c => handArchMatch(c.code, token) && (!m[2] || cardName(c.code) !== m[1]));
+      if (!ok) return '自分フィールドに表側表示の「' + token + '」モンスターがいません';
+    }
+  }
+  // own-field race condition, alternation honoured
+  // (罪宝① / いいつたえ① / べからず① with its level floor)
+  m = body.match(/自分フィールドに(レベル([０-９]+)以上の、)?(.+?)モンスター(のいずれか)?が存在する場合/);
+  if (m) {
+    const races = racesIn(m[3]);
+    if (races.length) {
+      const lv = m[2] ? fw(m[2]) : 0;
+      const am = m[3].match(/(地|水|炎|風|光|闇)属性/);
+      const excl = (m[3].match(/「(.+?)」以外/) || [])[1];
+      const ok = faceUpMons(me).some(c => raceOk(c.code, races) &&
+        (!lv || ((cardData(c.code).level & 0xff) >= lv)) &&
+        (!am || (cardData(c.code).attribute & HAND_ATTR_BIT[am[1]]) !== 0) &&
+        (!excl || cardName(c.code) !== excl));
+      if (!ok) return (am && !lv ? 'フィールドに' : '自分フィールドに') + (lv ? 'レベル' + lv + '以上の' : '') +
+        races.join('・') + (am ? '・' + am[1] + '属性' : '') + 'モンスターがいません';
+    }
+  }
+  // grave archetype existence (ダーク・エレメント① / リペア・プラント①)
+  m = body.match(/自分の墓地に「(.+?)」(モンスター)?が存在する場合/);
+  if (m && HAND_ARCH_SETCODE[m[1]] != null) {
+    if (!grave(me).some(cd => handArchMatch(cd, m[1]))) return '自分の墓地に「' + m[1] + '」' + (m[2] || 'カード') + 'がありません';
+  }
+  // LP comparison (フォース・オブ・ガーディアン①)
+  if (/自分のLPが相手より少ない場合/.test(body) && (me.lp || 0) >= (opp.lp || 0))
+    return '自分のLPが相手より少なくありません';
+  // field-wide, no-target effects still need their field
+  // (羽根帚① / ブラック・ホール① / 地砕き① / リミッター解除①)
+  if (/相手フィールドの魔法・罠カードを全て破壊/.test(body) && !stCards(opp).length)
+    return '相手フィールドに魔法・罠カードがありません';
+  if (/フィールドのモンスターを全て破壊/.test(body) && !mons(me).length && !mons(opp).length)
+    return 'フィールドにモンスターがいません';
+  if (/相手フィールドの守備力が一番高いモンスター/.test(body) && !mons(opp).length)
+    return '相手フィールドにモンスターがいません';
+  if (/自分フィールドの全ての機械族モンスター/.test(body) &&
+      !faceUpMons(me).some(c => (cardData(c.code).race & handRaceBit('機械族')) !== 0))
+    return '自分フィールドに表側表示の機械族モンスターがいません';
+  // targets the older buckets do not phrase-match
+  if (/フィールドの魔法・罠カード１枚を対象として/.test(body) && !stCards(me).length && !stCards(opp).length)
+    return 'フィールドに魔法・罠カードがありません';
+  if (/相手フィールドのカード１枚を対象として/.test(body) && !mons(opp).length && !stCards(opp).length)
+    return '相手フィールドにカードがありません';
+  if (/フィールドのカード１枚を対象として/.test(body) &&
+      !mons(me).length && !mons(opp).length && !stCards(me).length && !stCards(opp).length)
+    return 'フィールドにカードがありません';
+  m = body.match(/自分フィールドの「(.+?)」モンスター１体を対象として/);
+  if (m && HAND_ARCH_SETCODE[m[1]] != null &&
+      !faceUpMons(me).some(c => handArchMatch(c.code, m[1])))
+    return '自分フィールドに表側表示の「' + m[1] + '」モンスターがいません';
+  if (/自分フィールドのモンスター１体を対象として/.test(body) && !faceUpMons(me).length)
+    return '自分フィールドに表側表示モンスターがいません';
+  m = body.match(/自分フィールドの攻撃力([０-９]+)以下の機械族モンスター１体を対象として/);
+  if (m && !faceUpMons(me).some(c => { const c2 = cardData(c.code); return c2 && (c2.race & handRaceBit('機械族')) !== 0 && c2.atk <= fw(m[1]); }))
+    return '自分フィールドに攻撃力' + fw(m[1]) + '以下の表側表示の機械族モンスターがいません';
+  if (/自分の墓地のモンスター１体を対象として/.test(body) && !gyMon(me).length)
+    return '自分の墓地にモンスターがいません';
+  m = body.match(/自分の墓地の「(.+?)」モンスター１体を対象として/);
+  if (m && HAND_ARCH_SETCODE[m[1]] != null && !gyMon(me).some(cd => handArchMatch(cd, m[1])))
+    return '自分の墓地に「' + m[1] + '」モンスターがいません';
+  if (/相手の墓地のカード１枚を対象として/.test(body) && !grave(opp).length)
+    return '相手の墓地にカードがありません';
+  if (/自分フィールドの炎属性モンスター１体と自分の墓地の炎属性モンスター１体を対象として/.test(body)) {
+    if (!faceUpMons(me).some(c => (cardData(c.code).attribute & HAND_ATTR_BIT['炎']) !== 0))
+      return '自分フィールドに表側表示の炎属性モンスターがいません';
+    if (!gyMon(me).some(cd => (cardData(cd).attribute & HAND_ATTR_BIT['炎']) !== 0))
+      return '自分の墓地に炎属性モンスターがいません';
+  }
+  if (/自分の墓地から守備力([０-９]+)の炎属性モンスターを/.test(body)) {
+    const def = fw(body.match(/自分の墓地から守備力([０-９]+)の炎属性モンスターを/)[1]);
+    if (!gyMon(me).some(cd => { const c = cardData(cd); return c.def === def && (c.attribute & HAND_ATTR_BIT['炎']) !== 0; }))
+      return '自分の墓地に守備力' + def + 'の炎属性モンスターがいません';
+  }
+  // release costs (突然変異① / 轟毅①)
+  if (/自分フィールドのレベル５以上の通常召喚された表側表示モンスター１体をリリース/.test(body)) {
+    if (!faceUpMons(me).some(c => (cardData(c.code).level & 0xff) >= 5))
+      return '自分フィールドにレベル5以上の表側表示モンスターがいません';
+  } else if (/自分フィールドのモンスター１体をリリースして/.test(body) && !mons(me).length) {
+    return '自分フィールドにモンスターがいません';
+  }
+  // hand costs: discard / banish / send / reveal a specific card
+  m = body.match(/手札から「(.+?)」モンスター１体を捨てて/);
+  if (m && HAND_ARCH_SETCODE[m[1]] != null && !others.some(h => handArchMatch(h.code, m[1])))
+    return '手札に捨てる「' + m[1] + '」モンスターがありません';
+  m = body.match(/手札からレベル([０-９]+)モンスター１体を捨てて/);
+  if (m && !others.some(h => { const c = cardData(h.code); return c && (c.type & 0x1) && (c.level & 0xff) === fw(m[1]); }))
+    return '手札に捨てるレベル' + fw(m[1]) + 'モンスターがありません';
+  if (/手札から他のモンスター１体を捨てて/.test(body) &&
+      !others.some(h => (cardData(h.code).type & 0x1) !== 0))
+    return '手札に捨てるモンスターがありません';
+  if (/手札を１枚捨て/.test(body) && !others.length)
+    return '手札に捨てるカードがありません';
+  if (/手札から他のカード１枚を除外して/.test(body) && !others.length)
+    return '手札に除外するカードがありません';
+  m = body.match(/手札・フィールド（表側表示）からレベル([０-９]+)モンスター１体を除外して/);
+  if (m) {
+    const lv = fw(m[1]);
+    const ok = hand.some(h => { const c = cardData(h.code); return c && (c.type & 0x1) && (c.level & 0xff) === lv; }) ||
+      faceUpMons(me).some(c => (cardData(c.code).level & 0xff) === lv);
+    if (!ok) return '手札・フィールド（表側表示）にレベル' + lv + 'モンスターがいません';
+  }
+  m = body.match(/手札から(.+?)モンスター１体を除外し/);
+  if (m) {
+    const races = racesIn(m[1]);
+    const am = m[1].match(/(地|水|炎|風|光|闇)属性/);
+    if (races.length || am) {
+      const ok = others.some(h => {
+        const c = cardData(h.code); if (!c || !(c.type & 0x1)) return false;
+        if (races.length && !raceOk(h.code, races)) return false;
+        if (am && (c.attribute & HAND_ATTR_BIT[am[1]]) === 0) return false;
+        return true;
+      });
+      if (!ok) return '手札に除外する' + races.join('・') + (am ? '・' + am[1] + '属性' : '') + 'モンスターがありません';
+    }
+  }
+  if (/自分の手札・フィールドから魔法・罠カード１枚を墓地へ送って/.test(body)) {
+    const ok = others.some(h => (cardData(h.code).type & 0x6) !== 0) || stCards(me).length > 0;
+    if (!ok) return '手札・フィールドに墓地へ送る魔法・罠カードがありません';
+  }
+  m = body.match(/手札から「(.+?)」魔法・罠カード１枚を墓地へ送って/);
+  if (m && HAND_ARCH_SETCODE[m[1]] != null &&
+      !others.some(h => (cardData(h.code).type & 0x6) !== 0 && handArchMatch(h.code, m[1])))
+    return '手札に墓地へ送る「' + m[1] + '」魔法・罠カードがありません';
+  m = body.match(/手札の「(.+?)」魔法・罠カード１枚を相手に見せて/);
+  if (m && HAND_ARCH_SETCODE[m[1]] != null &&
+      !others.some(h => (cardData(h.code).type & 0x6) !== 0 && handArchMatch(h.code, m[1])))
+    return '手札に「' + m[1] + '」魔法・罠カードがありません';
+  m = body.match(/手札の攻撃力([０-９]+)／守備力([０-９]+)のモンスター１体または攻撃力([０-９]+)／守備力([０-９]+)のモンスター１体を相手に見せて/);
+  if (m) {
+    const ok = others.some(h => {
+      const c = cardData(h.code); if (!c || !(c.type & 0x1)) return false;
+      return (c.atk === fw(m[1]) && c.def === fw(m[2])) || (c.atk === fw(m[3]) && c.def === fw(m[4]));
+    });
+    if (!ok) return '手札に攻撃力' + fw(m[1]) + '／守備力' + fw(m[2]) + 'か攻撃力' + fw(m[3]) + '／守備力' + fw(m[4]) + 'のモンスターがありません';
+  }
+  m = body.match(/手札及び自分フィールドの表側表示モンスターの中から、(.+?)以外の「(.+?)」モンスター１体を墓地へ送って/);
+  if (m && HAND_ARCH_SETCODE[m[2]] != null) {
+    const am = m[1].match(/(地|水|炎|風|光|闇)属性/);
+    const ok = [...others.map(h => h.code), ...faceUpMons(me).map(c => c.code)]
+      .some(cd => handArchMatch(cd, m[2]) && (!am || (cardData(cd).attribute & HAND_ATTR_BIT[am[1]]) === 0));
+    if (!ok) return '手札・フィールドに墓地へ送る' + (am ? am[1] + '属性以外の' : '') + '「' + m[2] + '」モンスターがいません';
+  }
+  m = body.match(/自分の墓地から「(.+?)」魔法・罠カード１枚を除外して/);
+  if (m && HAND_ARCH_SETCODE[m[1]] != null &&
+      !grave(me).some(cd => (cardData(cd).type & 0x6) !== 0 && handArchMatch(cd, m[1])))
+    return '自分の墓地に「' + m[1] + '」魔法・罠カードがありません';
+  // fusion / ritual material that is live-known: the EX recipe
+  // is known, the deck is not — claim only what the hand /
+  // field / grave already prove missing.
+  if (/自分のフィールド・墓地のモンスターを融合素材として除外し/.test(body)) {
+    if (mons(me).length + gyMon(me).length < 2) return 'フィールド・墓地に融合素材が足りません';
+  }
+  if (/自分の手札・フィールドのモンスターを融合素材とし/.test(body)) {
+    const n = hand.filter(h => h.code !== code && (cardData(h.code).type & 0x1) !== 0).length + mons(me).length;
+    if (n < 2) return '手札・フィールドに融合素材が足りません';
+  }
+  if (/手札から「ドラグマ」儀式モンスター１体を儀式召喚/.test(body)) {
+    if (!others.some(h => handArchMatch(h.code, 'ドラグマ') && (cardData(h.code).type & 0x80) !== 0))
+      return '手札に「ドラグマ」儀式モンスターがありません';
+  }
+  if (/自分の手札・墓地から「ドラグマ」儀式モンスター１体を儀式召喚/.test(body)) {
+    const ok = others.some(h => handArchMatch(h.code, 'ドラグマ') && (cardData(h.code).type & 0x80) !== 0) ||
+      gyMon(me).some(cd => handArchMatch(cd, 'ドラグマ') && (cardData(cd).type & 0x80) !== 0);
+    if (!ok) return '手札・墓地に「ドラグマ」儀式モンスターがありません';
+  }
+  // phase windows (ヴェーラー① / アイテール② / フルルドリス①):
+  // stated only from a known turn/phase, never guessed.
+  if (st.turnPlayer != null && st.phaseName) {
+    if (/相手メインフェイズに/.test(body) && !(st.turnPlayer !== HP && /^MAIN/.test(st.phaseName)))
+      return '相手メインフェイズにしか発動できません';
+    if (/自分・相手のメインフェイズに/.test(body) && !/^MAIN/.test(st.phaseName))
+      return 'メインフェイズにしか発動できません';
+  }
+  return null;
+}
 function handTargetReason(code, state) {
   const cands = handCandidates(code);
   if (!cands.length) return null;
@@ -2485,17 +2742,20 @@ function handTargetReason(code, state) {
   // earth-angel on the field) — attribute / race parsed from the
   // clause, checked against the live face-up field
   const fcM = body.match(/自分フィールドに(.+?)が存在する場合に発動できる/);
-  if (fcM) {
+  if (fcM && fcM[1].indexOf('「') < 0) { // archetype clauses are handConditionReason's
     const am = fcM[1].match(/(地|水|炎|風|光|闇)属性/);
-    const rm = fcM[1].match(/(戦士族|魔法使い族|天使族|悪魔族|アンデット族|機械族|水族|炎族|岩石族|鳥獣族|植物族|昆虫族|雷族|ドラゴン族|獣族|獣戦士族|恐竜族|魚族|海竜族|爬虫類族|サイキック族|幻神獣族|創造神族|幻竜族|サイバース族|幻想魔族)/);
+    // BU-158: a race ALTERNATION （幻想魔族か魔法使い族） must
+    // accept either race — reading only the first stated a false
+    // reason when the second race alone was on the field.
+    const races = [...fcM[1].matchAll(HAND_RACE_RE)].map(x => x[1]);
     const ok = mons(me).some(c => {
       if ((c.pos & E.POS_FACEUP) === 0) return false;
       const cc = cardData(c.code); if (!cc) return false;
       if (am && (cc.attribute & HAND_ATTR_BIT[am[1]]) === 0) return false;
-      if (rm && (cc.race & handRaceBit(rm[1])) === 0) return false;
+      if (races.length && !races.some(r => (cc.race & handRaceBit(r)) !== 0)) return false;
       return true;
     });
-    if (!ok) return 'フィールドに' + (rm ? rm[1] + '・' : '') + (am ? am[1] + '属性' : '') + 'モンスターがいません';
+    if (!ok) return 'フィールドに' + (races.length ? races.join('・') + '・' : '') + (am ? am[1] + '属性' : '') + 'モンスターがいません';
   }
   // discard costs — the OTHER card must be a valid discard, not
   // just any card (花 / 森: a monster or a 春化精 card;
@@ -2550,6 +2810,10 @@ function handTargetReason(code, state) {
   // LP cost
   const lpM = body.match(/([０-９]+)LPを払って/);
   if (lpM && fw(lpM[1]) > (me.lp || 0)) return 'LPが足りません';
+  // BU-158: state conditions / costs / phase windows the
+  // buckets above do not phrase-match (handConditionReason).
+  const condReason = handConditionReason(code, body, st);
+  if (condReason) return condReason;
   // zones the activation itself needs
   if (/このカードを(手札から)?特殊召喚する/.test(body) && (me.mzone || []).slice(0, 5).every(c => c)) return 'モンスターゾーンに空きがありません';
   const cd = cardData(code);
@@ -3047,8 +3311,8 @@ function exLockReason(lock) {
 // Test surface for the pool-coverage checks (same spirit as __mlock).
 window.__poolcov = {
   resolveYesNo, scopedEffect, optCovered, optCoverage, fieldCandidates, optUsedReason,
-  handCandidates, handUsedReason, handTargetReason, handNoActionReason, trapHandReason, trapConditionReason, fieldPhaseReason,
-  spsummonBlockRows,
+  handCandidates, handUsedReason, handTargetReason, handNoActionReason, handConditionReason, trapHandReason, trapConditionReason, fieldPhaseReason,
+  spsummonBlockRows, dockDisFitPlan,
   trackUsedFx,
   usedFx() { return [...usedFxByCode.entries()].map(([code, r]) => ({ code, n: [...r.n], any: r.any })); },
   noteRevive(evs, state) { noteReviveFromEvents(evs, state); },
@@ -8415,6 +8679,129 @@ function dockCandsCueUpdate() {
     ? '▼ まだ下に候補が' + below + '件あります（全' + list.length + '件）'
     : '▼ まだ下に続きがあります';
 }
+// BU-159 (run55, 2026-12-26): at 620h with a cause row, the
+// first candidate's suppression row （このチェーンでは聞かない /
+// このデュエル中は聞かない) sat ENTIRELY below the candidate
+// list's fold, under the 「▼まだ下に続きがあります」 cue — the
+// 発動する/詳細 row showed, the 聞かない choice did not, so the
+// dock read as if suppression did not exist (probe: cands
+// 186/250, disrow visible height 0). BU-157's shape applied to
+// the dock: only when the suppression row crosses the fold,
+// compress — first the candidate's effect frame (60px -> one
+// line floor 20px; the text stays reachable by its own scroll
+// and the BU-142 pill), then the cause art (52 -> 30px), then
+// the candidate head art (52 -> 36px) — by exactly the overflow.
+// No cause row / 700h / already fitting: untouched. When the
+// compression makes the list fit and the cue row collapses, the
+// freed height is given back (cause art first, then the effect
+// frame) so the dock does not stay over-compressed. jsdom
+// reports 0 rects — no overflow, no change there.
+function dockDisFitPlan(overflow, avail) {
+  // fx first only down to ~2 lines (44px): at one line the
+  // BU-142 pill overlays the whole visible line and no effect
+  // text shows at all (probe 2026-12-26). Deeper fx compression
+  // (to 20px) is the last resort, after both arts.
+  const plan = { fx: 0, cause: 0, head: 0, misc: 0 };
+  let need = Math.max(0, Math.ceil(overflow));
+  for (const k of ['fx', 'cause', 'head', 'misc', 'fxDeep']) {
+    const take = Math.min(need, Math.max(0, avail[k] || 0));
+    if (k === 'fxDeep') plan.fx += take; else plan[k] = take;
+    need -= take;
+  }
+  return plan;
+}
+function fitDockDisrow() {
+  const dock = $('dock'); if (!dock) return;
+  const cands = dock.querySelector('.cands');
+  const disrow = dock.querySelector('.cand .disrow');
+  if (!cands || !disrow) { dockCandsCueUpdate(); return; }
+  if (!cands.clientHeight) { dockCandsCueUpdate(); return; } // jsdom: no layout, nothing to fit
+  const cand = disrow.closest('.cand');
+  const fx = cand ? cand.querySelector('.fxline') : null;
+  const causeArt = dock.querySelector('.cause .causeart');
+  const headArt = cand ? cand.querySelector('.candhead .causeart') : null;
+  const overflow = () => disrow.getBoundingClientRect().bottom - cands.getBoundingClientRect().bottom;
+  // idempotent: clear any earlier compression first, so the
+  // fonts-ready re-fit (draw wiring) measures the true layout —
+  // at first paint the context line can wrap an extra line
+  // before the font lands, over-compressing by ~20px and
+  // leaving the effect frame under its pill (probe 2026-12-26)
+  if (fx) fx.style.maxHeight = '';
+  if (causeArt) causeArt.style.height = '';
+  if (headArt) headArt.style.height = '';
+  const causeEl = dock.querySelector('.cause');
+  const ctxEl = dock.querySelector('.ctx');
+  const subEl = dock.querySelector('.sub');
+  const rowEl = dock.querySelector('.row');
+  for (const el of [causeEl, cand, ctxEl, subEl, rowEl]) if (el) { el.style.padding = ''; el.style.marginTop = ''; el.style.marginBottom = ''; }
+  let miscDone = false;
+  for (let iter = 0; iter < 4; iter++) {
+    dockCandsCueUpdate();
+    const over = overflow();
+    if (over <= 1) break;
+    const plan = dockDisFitPlan(over, {
+      fx: fx ? fx.clientHeight - 44 : 0,
+      cause: causeArt ? causeArt.clientHeight - 30 : 0,
+      head: headArt ? headArt.clientHeight - 36 : 0,
+      // padding/margin trims (~22px): the cause art below the
+      // text height saves nothing, so without these the frame
+      // alone absorbed the overflow and sank under its pill
+      misc: miscDone ? 0 : 22,
+      fxDeep: fx ? Math.min(fx.clientHeight, 44) - 20 : 0,
+    });
+    if (!plan.fx && !plan.cause && !plan.head && !plan.misc) break; // floors reached; the cue + scroll remain the honest signal
+    if (plan.fx) fx.style.maxHeight = (fx.clientHeight - plan.fx) + 'px';
+    if (plan.cause) causeArt.style.height = (causeArt.clientHeight - plan.cause) + 'px';
+    if (plan.head) headArt.style.height = (headArt.clientHeight - plan.head) + 'px';
+    if (plan.misc && !miscDone) {
+      miscDone = true;
+      if (causeEl) causeEl.style.padding = '3px 8px';
+      if (cand) cand.style.padding = '6px 10px';
+      if (ctxEl) ctxEl.style.marginBottom = '4px';
+      if (subEl) subEl.style.marginTop = '3px';
+      if (rowEl) rowEl.style.marginTop = '5px';
+    }
+  }
+  dockCandsCueUpdate();
+  // rebalance: the effect frame must keep ~2 lines visible —
+  // below that the BU-142 pill overlays the whole frame and no
+  // effect text shows (probe 2026-12-26: fx 26px, pill only).
+  // Fund it from the arts, which compress further instead.
+  if (fx && fx.clientHeight < 44 && overflow() <= 1) {
+    let need = 44 - fx.clientHeight;
+    if (causeArt && causeArt.clientHeight > 30) {
+      const take = Math.min(need, causeArt.clientHeight - 30);
+      causeArt.style.height = (causeArt.clientHeight - take) + 'px'; need -= take;
+    }
+    if (need > 0 && headArt && headArt.clientHeight > 36) {
+      const take = Math.min(need, headArt.clientHeight - 36);
+      headArt.style.height = (headArt.clientHeight - take) + 'px'; need -= take;
+    }
+    fx.style.maxHeight = (44 - need) + 'px';
+    dockCandsCueUpdate();
+  }
+  // give back over-compression when the cue collapsed
+  const cue = dock.querySelector('#dockmore');
+  if (cue && cue.style.display === 'none') {
+    let slack = -overflow() - 2;
+    // the effect frame first (back to ~2 lines, then full),
+    // the cause art second — restoring the art first left the
+    // frame at 26px under its pill (probe 2026-12-26)
+    if (slack > 0 && fx && fx.style.maxHeight) {
+      const grow = Math.min(slack, 44 - fx.clientHeight);
+      if (grow > 0) { fx.style.maxHeight = (fx.clientHeight + grow) + 'px'; slack -= grow; }
+    }
+    if (slack > 0 && causeArt && causeArt.style.height) {
+      const grow = Math.min(slack, 52 - causeArt.clientHeight);
+      if (grow > 0) { causeArt.style.height = (causeArt.clientHeight + grow) + 'px'; slack -= grow; }
+    }
+    if (slack > 0 && fx && fx.style.maxHeight) {
+      const grow = Math.min(slack, 60 - fx.clientHeight);
+      if (grow > 0) fx.style.maxHeight = (fx.clientHeight + grow) + 'px';
+    }
+    dockCandsCueUpdate();
+  }
+}
 function chainbarScrollUpdate(state, savedScroll) {
   const cb = $('chainbar'); if (!cb) return;
   if (!cb.dataset.cueWired) {
@@ -10035,7 +10422,11 @@ function openActionSheet(key) {
     // rule (set first) plus, when derivable, its ① condition
     // (trapHandReason). The set button stays above the row.
     const hReason = nameLimitReason(zoneCode) || handUsedReason(zoneCode) || handTargetReason(zoneCode) || trapHandReason(zoneCode);
-    if (hReason) unusable = '<div class="optbtn disabled">効果を発動<span class="reason">' + hReason + '</span></div>';
+    // BU-158: the row names WHICH effect is blocked (the
+    // candidate numbers), like the offered buttons do — a bare
+    // 効果を発動 beside a ①② text left the player to guess.
+    const hNums = handCandidates(zoneCode).map(n => CIRCLED_NUM[n - 1]).join('');
+    if (hReason) unusable = '<div class="optbtn disabled">効果を発動' + (hNums ? '（' + hNums + '）' : '') + '<span class="reason">' + hReason + '</span></div>';
   }
   // fix-bu131-132-1127 (BU-132): a hand MONSTER with NO action at
   // all gets its own reason row — the 効果を発動 row above only
@@ -10806,7 +11197,8 @@ function uiChain(prompt, state) {
     // independent and order between them does not matter.
     const candsEl = $('dock').querySelector('.cands');
     if (candsEl) candsEl.addEventListener('scroll', () => dockCandsCueUpdate(), { passive: true });
-    dockCandsCueUpdate();
+    fitDockDisrow(); // BU-159: suppression row inside the fold (calls dockCandsCueUpdate)
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if ($('dock').className === 'on') { fitDockDisrow(); dockFxlineCueUpdate(); } });
     // BU-134: the candidate effect region's scroll cue — wire
     // each fxline's scroll listener and set its initial state
     // (a long effect shows the bottom fade until scrolled to
