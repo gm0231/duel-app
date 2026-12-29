@@ -768,6 +768,19 @@
   #sheet .ttl{font-size:16px;font-weight:700;color:var(--gold);}
   #sheet .purpose{font-size:15px;font-weight:700;color:#ffe9a8;margin:4px 0 2px;}
   #sheet .sub{font-size:12.5px;line-height:1.6;color:var(--txt-dim);margin:2px 0 8px;}
+  /* BU-160 (run58): when a grown header slides the peek/× buttons
+     below the sheet's reserved 60px strip (placeSheetBtns adds
+     .btnslide and measures --btnslide-pad from the live buttons),
+     the sheet's header text rows wrap clear of the buttons
+     instead of running underneath them. Only direct children —
+     the rows every builder puts at the top. The slide depth is
+     bounded by the header's growth (77→171px), and the wrapped
+     header rows themselves push everything below them clear, so
+     .cardtext/.optbtn/grids are deliberately NOT padded: padding
+     them re-wrapped the whole sheet taller and pushed the
+     answer buttons below the fold (probe-measured scroll
+     563→700, 発動しない out of first paint). */
+  #sheet.btnslide > .btnslide-row{padding-right:var(--btnslide-pad,124px);}
   /* fix-a07bu19-1117 (BU-19): the confirm sheet's reason line
      (same gold as the light form, under the group title). */
   #sheet .cf-reason{font-size:13px;line-height:1.5;color:var(--gold);margin:2px 0 8px;}
