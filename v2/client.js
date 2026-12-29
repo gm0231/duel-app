@@ -9214,6 +9214,46 @@ function placeSheetBtns() {
   // stretch the button vertically. The inline auto kills it.
   if (pk) { pk.style.top = top + 'px'; pk.style.bottom = 'auto'; }
   if (sx) { sx.style.top = top + 'px'; sx.style.bottom = 'auto'; }
+  // BU-160 (run58): the header floor can slide the buttons BELOW
+  // the reserved 60px strip (content starts at sheetTop+12+60),
+  // onto the sheet's own first text rows — at 620 with a notice
+  // grown header the yes/no context line's tail （確認）) sat
+  // under 盤面を見る. Every sheet builder leads with the same
+  // header rows (.ttl/.ctx/.sub/.purpose/.cf-reason), so the fix
+  // is seat-driven, not per-sheet: when the slide actually
+  // happens, .btnslide gives the rows the buttons actually reach
+  // a right padding of the buttons' width, so the text wraps
+  // clear instead of running underneath. The pad is measured
+  // from the live buttons (view sheets also carry the × at
+  // right:130px, so their pad reaches its left edge).
+  // Add-only within one open: padding can grow the sheet, which
+  // re-fires the sheet ResizeObserver into here; removing the
+  // class on the re-measure would shrink it back and oscillate.
+  // sheetOpen clears the class, so the next sheet re-derives.
+  if (top + 52 > sheetTop + 72) {
+    // The class rides on #sheet, not #sheetwrap: wrap.className
+    // === 'on' is a load-bearing contract for test clickers.
+    if (!sheet.classList.contains('btnslide')) {
+      const view = wrap.dataset.kind === 'view';
+      const pad = view ? 172 : ((pk && pk.offsetWidth) ? pk.offsetWidth + 4 : 124);
+      sheet.style.setProperty('--btnslide-pad', pad + 'px');
+      sheet.classList.add('btnslide');
+    }
+    // Only the rows the buttons actually reach get the pad —
+    // padding every header row re-wrapped rows below the buttons
+    // too and pushed the answer buttons down (probe: the yn
+    // sheet's sub wrapped for nothing). Row tops are measured
+    // relative to the sheet's own rect, so the entrance transform
+    // (which moves both) cancels out. Later calls (header grows
+    // further) may mark more rows; marks are never removed
+    // within one open, for the same anti-oscillation reason.
+    const sheetRectTop = sheet.getBoundingClientRect().top;
+    const btnBottomRel = (top + 52) - sheetTop;
+    for (const el of sheet.children) {
+      if (!/^(ttl|ctx|sub|purpose|cf-reason|warn)$/.test(el.className.split(' ')[0])) continue;
+      if (el.getBoundingClientRect().top - sheetRectTop < btnBottomRel) el.classList.add('btnslide-row');
+    }
+  }
 }
 // layout-fix5 M1: post-open fit self-check for sheets. The budget
 // is re-measured at open (sheetOpen), but a WebView whose dvh /
@@ -9318,6 +9358,7 @@ function sheetOpen(html, kind) {
   sheet.style.bottom = '';
   delete sheet.dataset.fit;
   sheet.classList.remove('flexsheet'); // layout-fix J1: grid sheets re-add it after open (sheetOpen is structure-agnostic)
+  sheet.classList.remove('btnslide'); // BU-160: re-derived by placeSheetBtns below for this sheet's seat
   const wasOpen = wrap.classList.contains('on');
   if (sheetCloseTimer) { clearTimeout(sheetCloseTimer); sheetCloseTimer = null; }
   sheetAnimGen++;
